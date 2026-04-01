@@ -23,6 +23,7 @@
 	import { LogoutIcon } from '$lib/icons';
 	import { environmentStore } from '$lib/stores/environment.store.svelte';
 	import { fromStore } from 'svelte/store';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 
 	let {
 		ref = $bindable(null),
@@ -51,7 +52,7 @@
 	const effectiveUser = $derived(user ?? storeUser.current);
 
 	const isCollapsed = $derived(sidebar.state === 'collapsed' && !(sidebar.hoverExpansionEnabled && sidebar.isHovered));
-	const isAdmin = $derived(!!effectiveUser?.roles?.includes('admin'));
+	const isAdmin = $derived(isAdministrator(effectiveUser));
 	let envSwitcherOpen = $state(false);
 
 	// Filter out sub-items for settings on desktop since we have a dedicated settings sidebar

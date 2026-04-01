@@ -15,6 +15,7 @@
 	import { cn } from '$lib/utils';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 
 	let {
 		data,
@@ -38,7 +39,7 @@
 		return getEffectiveNavigationSettings();
 	});
 	const navigationMode = $derived(navigationSettings.mode);
-	const isAdmin = $derived(!!user?.roles?.includes('admin'));
+	const isAdmin = $derived(isAdministrator(user));
 	const currentEnvId = $derived(environmentStore.selected?.id || '0');
 	const managementItems = $derived(navigationItems.managementItems);
 	const buildDeploymentItems = $derived(getBuildAndDeploymentItems(currentEnvId));

@@ -11,7 +11,6 @@ import (
 	humamw "github.com/getarcaneapp/arcane/backend/internal/huma/middleware"
 	"github.com/getarcaneapp/arcane/backend/internal/services"
 	"github.com/getarcaneapp/arcane/backend/pkg/utils/cookie"
-	"github.com/getarcaneapp/arcane/backend/pkg/utils/mapper"
 	"github.com/getarcaneapp/arcane/types/auth"
 	"github.com/getarcaneapp/arcane/types/base"
 	"github.com/getarcaneapp/arcane/types/user"
@@ -149,8 +148,8 @@ func (h *AuthHandler) Login(ctx context.Context, input *LoginInput) (*LoginOutpu
 		}
 	}
 
-	var userResp user.User
-	if mapErr := mapper.MapStruct(userModel, &userResp); mapErr != nil {
+	userResp, mapErr := h.userService.ToUserResponseDto(ctx, *userModel)
+	if mapErr != nil {
 		return nil, huma.Error500InternalServerError((&common.UserMappingError{Err: mapErr}).Error())
 	}
 
@@ -206,8 +205,8 @@ func (h *AuthHandler) GetCurrentUser(ctx context.Context, input *struct{}) (*Get
 		return nil, huma.Error500InternalServerError((&common.UserRetrievalError{Err: err}).Error())
 	}
 
-	var out user.User
-	if mapErr := mapper.MapStruct(userModel, &out); mapErr != nil {
+	out, mapErr := h.userService.ToUserResponseDto(ctx, *userModel)
+	if mapErr != nil {
 		return nil, huma.Error500InternalServerError((&common.UserMappingError{Err: mapErr}).Error())
 	}
 

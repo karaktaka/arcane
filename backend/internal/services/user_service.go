@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/getarcaneapp/arcane/backend/internal/authorization"
 	"github.com/getarcaneapp/arcane/backend/internal/database"
 	"github.com/getarcaneapp/arcane/backend/internal/models"
 	"github.com/getarcaneapp/arcane/backend/pkg/pagination"
@@ -420,12 +421,19 @@ func (s *UserService) toUserResponseDtosInternal(ctx context.Context, users []mo
 }
 
 func toUserResponseDtoInternal(u models.User, adminCount int) user.User {
+	access := authorization.ResolveAccess(&u)
 	return user.User{
 		ID:                     u.ID,
 		Username:               u.Username,
 		DisplayName:            u.DisplayName,
 		Email:                  u.Email,
 		Roles:                  u.Roles,
+		EffectiveRoles:         access.EffectiveRoles,
+		Permissions:            access.Permissions,
+		Scopes:                 access.Scopes,
+		EligibleRoles:          access.EligibleRoles,
+		ActiveElevations:       access.ActiveElevations,
+		CanRequestElevation:    access.CanRequestElevation,
 		CanDelete:              !userHasRoleInternal(u.Roles, "admin") || adminCount > 1,
 		OidcSubjectId:          u.OidcSubjectId,
 		Locale:                 u.Locale,

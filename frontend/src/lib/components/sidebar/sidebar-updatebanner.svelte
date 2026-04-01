@@ -6,6 +6,7 @@
 	import type { AppVersionInformation } from '$lib/types/application-configuration';
 	import type { User } from '$lib/types/user.type';
 	import { m } from '$lib/paraglide/messages';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 	import { ArcaneButton } from '$lib/components/arcane-button/index.js';
 	import { queryKeys } from '$lib/query/query-keys';
 	import systemUpgradeService from '$lib/services/api/system-upgrade-service';
@@ -31,7 +32,7 @@
 
 	let upgrading = $state(false);
 	let showConfirmDialog = $state(false);
-	const isAdmin = $derived(!!user?.roles?.includes('admin'));
+	const isAdmin = $derived(isAdministrator(user));
 
 	const shouldCheckUpgrade = $derived(!!(versionInformation?.updateAvailable && isAdmin && !debug));
 	const upgradeAvailabilityQuery = createQuery(() => ({

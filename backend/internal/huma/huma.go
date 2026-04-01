@@ -385,7 +385,7 @@ func registerHandlers(api huma.API, svc *Services) {
 	handlers.RegisterUsers(api, userSvc)
 	handlers.RegisterVersion(api, versionSvc)
 	handlers.RegisterEvents(api, eventSvc, apiKeySvc)
-	handlers.RegisterOidc(api, authSvc, oidcSvc, cfg)
+	handlers.RegisterOidc(api, userSvc, authSvc, oidcSvc, cfg)
 	handlers.RegisterEnvironments(api, environmentSvc, settingsSvc, apiKeySvc, eventSvc, cfg)
 	handlers.RegisterContainerRegistries(api, containerRegistrySvc, environmentSvc)
 	handlers.RegisterTemplates(api, templateSvc, environmentSvc)

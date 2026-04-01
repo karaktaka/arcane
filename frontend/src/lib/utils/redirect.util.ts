@@ -1,4 +1,5 @@
 import type { User } from '$lib/types/user.type';
+import { isAdministrator } from '$lib/utils/authorization.util';
 
 const PROTECTED_PREFIXES = [
 	'/dashboard',
@@ -25,7 +26,7 @@ const matchesAny = (path: string, prefixes: string[]) =>
 
 export function getAuthRedirectPath(path: string, user: User | null) {
 	const isSignedIn = !!user;
-	const isAdmin = user?.roles.includes('admin');
+	const isAdmin = isAdministrator(user);
 
 	// 1. Handle root path
 	if (path === '/') {

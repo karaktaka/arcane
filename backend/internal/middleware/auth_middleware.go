@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/getarcaneapp/arcane/backend/internal/authorization"
 	"github.com/getarcaneapp/arcane/backend/internal/config"
 	"github.com/getarcaneapp/arcane/backend/internal/models"
 	"github.com/getarcaneapp/arcane/backend/internal/services"
-	pkgutils "github.com/getarcaneapp/arcane/backend/pkg/utils"
 	"github.com/getarcaneapp/arcane/backend/pkg/utils/cookie"
 	"github.com/gin-gonic/gin"
 )
@@ -112,7 +112,8 @@ func (m *AuthMiddleware) managerAuth(ctx context.Context, c *gin.Context) {
 	if apiKey := c.GetHeader(headerApiKey); apiKey != "" && m.apiKeyValidator != nil {
 		user, err := m.apiKeyValidator.ValidateApiKey(ctx, apiKey)
 		if err == nil && user != nil {
-			isAdmin := pkgutils.UserHasRole(user.Roles, "admin")
+			access := authorization.ResolveAccess(user)
+			isAdmin := authorization.HasPermission(access.Permissions, authorization.PermissionAdminAccess)
 			if m.options.AdminRequired && !isAdmin {
 				c.JSON(http.StatusForbidden, models.APIError{
 					Code:    "FORBIDDEN",
@@ -124,6 +125,8 @@ func (m *AuthMiddleware) managerAuth(ctx context.Context, c *gin.Context) {
 			c.Set("userID", user.ID)
 			c.Set("currentUser", user)
 			c.Set("userIsAdmin", isAdmin)
+			c.Set("permissions", access.Permissions)
+			c.Set("scopes", access.Scopes)
 			c.Set("authMethod", "api_key")
 			c.Next()
 			return
@@ -175,7 +178,8 @@ func (m *AuthMiddleware) managerAuth(ctx context.Context, c *gin.Context) {
 		return
 	}
 
-	isAdmin := pkgutils.UserHasRole(user.Roles, "admin")
+	access := authorization.ResolveAccess(user)
+	isAdmin := authorization.HasPermission(access.Permissions, authorization.PermissionAdminAccess)
 	if m.options.AdminRequired && !isAdmin {
 		c.JSON(http.StatusForbidden, models.APIError{
 			Code:    "FORBIDDEN",
@@ -188,6 +192,8 @@ func (m *AuthMiddleware) managerAuth(ctx context.Context, c *gin.Context) {
 	c.Set("userID", user.ID)
 	c.Set("currentUser", user)
 	c.Set("userIsAdmin", isAdmin)
+	c.Set("permissions", access.Permissions)
+	c.Set("scopes", access.Scopes)
 	c.Next()
 }
 

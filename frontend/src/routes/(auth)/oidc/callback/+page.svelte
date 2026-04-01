@@ -84,22 +84,7 @@
 			};
 		},
 		onSuccess: async ({ authResult, redirectTo }) => {
-			const user: User = {
-				id: authResult.user!.sub || authResult.user!.email || '',
-				username: authResult.user!.preferred_username || authResult.user!.email || '',
-				email: authResult.user!.email,
-				displayName:
-					authResult.user!.name ||
-					authResult.user!.displayName ||
-					authResult.user!.given_name ||
-					authResult.user!.preferred_username ||
-					authResult.user!.email ||
-					m.common_unknown(),
-				roles: authResult.user!.groups || ['user'],
-				createdAt: new Date().toISOString()
-			};
-
-			userStore.setUser(user);
+			await userStore.setUser(authResult.user!);
 			await invalidateAll();
 			const settings = await queryClient.fetchQuery({
 				queryKey: queryKeys.settings.global(),

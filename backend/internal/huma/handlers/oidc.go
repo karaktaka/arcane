@@ -13,11 +13,11 @@ import (
 	"github.com/getarcaneapp/arcane/backend/pkg/utils/cookie"
 	httputils "github.com/getarcaneapp/arcane/backend/pkg/utils/httpx"
 	"github.com/getarcaneapp/arcane/types/auth"
-	"github.com/getarcaneapp/arcane/types/user"
 )
 
 // OidcHandler handles OIDC authentication endpoints.
 type OidcHandler struct {
+	userService *services.UserService
 	authService *services.AuthService
 	oidcService *services.OidcService
 	config      *config.Config
@@ -89,8 +89,8 @@ type ExchangeDeviceTokenOutput struct {
 // ============================================================================
 
 // RegisterOidc registers all OIDC authentication endpoints using Huma.
-func RegisterOidc(api huma.API, authService *services.AuthService, oidcService *services.OidcService, cfg *config.Config) {
-	h := &OidcHandler{authService: authService, oidcService: oidcService, config: cfg}
+func RegisterOidc(api huma.API, userService *services.UserService, authService *services.AuthService, oidcService *services.OidcService, cfg *config.Config) {
+	h := &OidcHandler{userService: userService, authService: authService, oidcService: oidcService, config: cfg}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-oidc-status",
@@ -263,6 +263,11 @@ func (h *OidcHandler) HandleOidcCallback(ctx context.Context, input *HandleOidcC
 		return nil, huma.Error500InternalServerError((&common.AuthFailedError{Err: err}).Error())
 	}
 
+	userResp, err := h.userService.ToUserResponseDto(ctx, *userModel)
+	if err != nil {
+		return nil, huma.Error500InternalServerError((&common.UserMappingError{Err: err}).Error())
+	}
+
 	// Calculate cookie max age
 	maxAge := max(int(time.Until(tokenPair.ExpiresAt).Seconds()), 0)
 	maxAge += 60 // Add 60 seconds buffer for clock skew
@@ -278,14 +283,7 @@ func (h *OidcHandler) HandleOidcCallback(ctx context.Context, input *HandleOidcC
 			Token:        tokenPair.AccessToken,
 			RefreshToken: tokenPair.RefreshToken,
 			ExpiresAt:    tokenPair.ExpiresAt,
-			User: user.User{
-				ID:            userModel.ID,
-				Username:      userModel.Username,
-				DisplayName:   userModel.DisplayName,
-				Email:         userModel.Email,
-				Roles:         userModel.Roles,
-				OidcSubjectId: userModel.OidcSubjectId,
-			},
+			User: userResp,
 		},
 	}, nil
 }
@@ -348,6 +346,11 @@ func (h *OidcHandler) ExchangeDeviceToken(ctx context.Context, input *ExchangeDe
 		return nil, huma.Error500InternalServerError((&common.AuthFailedError{Err: err}).Error())
 	}
 
+	userResp, err := h.userService.ToUserResponseDto(ctx, *userModel)
+	if err != nil {
+		return nil, huma.Error500InternalServerError((&common.UserMappingError{Err: err}).Error())
+	}
+
 	maxAge := max(int(time.Until(tokenPair.ExpiresAt).Seconds()), 0)
 	maxAge += 60
 
@@ -360,14 +363,7 @@ func (h *OidcHandler) ExchangeDeviceToken(ctx context.Context, input *ExchangeDe
 			Token:        tokenPair.AccessToken,
 			RefreshToken: tokenPair.RefreshToken,
 			ExpiresAt:    tokenPair.ExpiresAt,
-			User: user.User{
-				ID:            userModel.ID,
-				Username:      userModel.Username,
-				DisplayName:   userModel.DisplayName,
-				Email:         userModel.Email,
-				Roles:         userModel.Roles,
-				OidcSubjectId: userModel.OidcSubjectId,
-			},
+			User: userResp,
 		},
 	}, nil
 }

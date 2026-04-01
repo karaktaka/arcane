@@ -8,6 +8,7 @@
 	import { TemplateIcon, TrashIcon } from '$lib/icons';
 	import { ResourcePageLayout, type ActionButton, type StatCardConfig } from '$lib/layouts/index.js';
 	import { m } from '$lib/paraglide/messages';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 	import { swarmService } from '$lib/services/swarm-service';
 	import userStore from '$lib/stores/user-store';
 	import type { SwarmConfigSummary } from '$lib/types/swarm.type';
@@ -19,7 +20,7 @@
 	import { openConfirmDialog } from '$lib/components/confirm-dialog';
 
 	const storeUser = fromStore(userStore);
-	const isAdmin = $derived(!!storeUser.current?.roles?.includes('admin'));
+	const isAdmin = $derived(isAdministrator(storeUser.current));
 
 	let configs = $state<SwarmConfigSummary[]>([]);
 	let selectedConfigId = $state('');

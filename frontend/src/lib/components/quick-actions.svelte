@@ -6,6 +6,7 @@
 	import { StartIcon, StopIcon, TrashIcon } from '$lib/icons';
 	import { cn } from '$lib/utils';
 	import type { User } from '$lib/types/user.type';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 
 	type IsLoadingFlags = {
 		starting: boolean;
@@ -42,7 +43,7 @@
 	const isTablet = new IsTablet();
 	const isAnyActionLoading = $derived(isLoading.starting || isLoading.stopping || isLoading.pruning);
 
-	const currentUserIsAdmin = $derived(!!user?.roles?.includes('admin'));
+	const currentUserIsAdmin = $derived(isAdministrator(user));
 
 	const actionButtons: ActionButton[] = $derived(
 		[

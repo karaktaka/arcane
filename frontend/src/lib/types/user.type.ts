@@ -7,6 +7,12 @@ export type User = {
 	displayName?: string;
 	email?: string;
 	roles: string[];
+	effectiveRoles?: string[];
+	permissions?: string[];
+	scopes?: string[];
+	eligibleRoles?: string[];
+	activeElevations?: string[];
+	canRequestElevation?: boolean;
 	canDelete?: boolean;
 	createdAt: string;
 	lastLogin?: string;
@@ -18,7 +24,20 @@ export type User = {
 
 export type CreateUser = Omit<
 	User,
-	'id' | 'createdAt' | 'updatedAt' | 'lastLogin' | 'oidcSubjectId' | 'passwordHash' | 'requiresPasswordChange' | 'roles'
+	| 'id'
+	| 'createdAt'
+	| 'updatedAt'
+	| 'lastLogin'
+	| 'oidcSubjectId'
+	| 'passwordHash'
+	| 'requiresPasswordChange'
+	| 'roles'
+	| 'effectiveRoles'
+	| 'permissions'
+	| 'scopes'
+	| 'eligibleRoles'
+	| 'activeElevations'
+	| 'canRequestElevation'
 > & {
 	password: string;
 	roles?: string[];

@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import userStore from '$lib/stores/user-store';
 	import { m } from '$lib/paraglide/messages';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 	import { environmentStore } from '$lib/stores/environment.store.svelte';
 	import MobileUserCard from './mobile-user-card.svelte';
 	import * as Drawer from '$lib/components/ui/drawer/index.js';
@@ -46,7 +47,7 @@
 
 	let upgrading = $state(false);
 	let showConfirmDialog = $state(false);
-	const isAdmin = $derived(!!user?.roles?.includes('admin'));
+	const isAdmin = $derived(isAdministrator(user));
 
 	const shouldCheckUpgrade = $derived(!!(versionInformation?.updateAvailable && isAdmin && !debug));
 	const upgradeAvailabilityQuery = createQuery(() => ({

@@ -4,16 +4,30 @@ import (
 	"context"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/getarcaneapp/arcane/backend/internal/authorization"
 	humamw "github.com/getarcaneapp/arcane/backend/internal/huma/middleware"
 	"github.com/getarcaneapp/arcane/backend/pkg/pagination"
 )
 
 // checkAdmin checks if the current user is an admin and returns a 403 error if not.
 func checkAdmin(ctx context.Context) error {
-	if !humamw.IsAdminFromContext(ctx) {
-		return huma.Error403Forbidden("admin access required")
+	return requirePermission(ctx, authorization.PermissionAdminAccess)
+}
+
+func requirePermission(ctx context.Context, permission string) error {
+	if !humamw.HasPermissionFromContext(ctx, permission) {
+		return huma.Error403Forbidden("permission denied")
 	}
 	return nil
+}
+
+func requireAnyPermission(ctx context.Context, permissions ...string) error {
+	for _, permission := range permissions {
+		if humamw.HasPermissionFromContext(ctx, permission) {
+			return nil
+		}
+	}
+	return huma.Error403Forbidden("permission denied")
 }
 
 // buildPaginationParams converts query parameters to pagination.QueryParams.

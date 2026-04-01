@@ -8,6 +8,7 @@
 	import EnvironmentSwitcherDialog from '$lib/components/dialogs/environment-switcher-dialog.svelte';
 	import settingsStore from '$lib/stores/config-store';
 	import { ArcaneButton } from '$lib/components/arcane-button/index.js';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 	import {
 		ArrowDownIcon,
 		MoonIcon,
@@ -38,7 +39,7 @@
 	const isDarkMode = $derived(mode.current === 'dark');
 
 	const effectiveUser = $derived(user);
-	const isAdmin = $derived(!!effectiveUser.roles?.includes('admin'));
+	const isAdmin = $derived(isAdministrator(effectiveUser));
 
 	function getConnectionString(): string {
 		if (!environmentStore.selected) return '';

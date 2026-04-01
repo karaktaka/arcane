@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/getarcaneapp/arcane/backend/internal/authorization"
 	"github.com/getarcaneapp/arcane/backend/internal/config"
 	"github.com/getarcaneapp/arcane/backend/internal/models"
 	"github.com/getarcaneapp/arcane/backend/internal/services"
-	pkgutils "github.com/getarcaneapp/arcane/backend/pkg/utils"
 )
 
 const (
@@ -29,6 +29,10 @@ const (
 	ContextKeyCurrentUser ContextKey = "currentUser"
 	// ContextKeyUserIsAdmin is the context key for whether the user is an admin.
 	ContextKeyUserIsAdmin ContextKey = "userIsAdmin"
+	// ContextKeyPermissions is the context key for resolved user permissions.
+	ContextKeyPermissions ContextKey = "permissions"
+	// ContextKeyScopes is the context key for resolved user scopes.
+	ContextKeyScopes ContextKey = "scopes"
 )
 
 // GetUserIDFromContext retrieves the user ID from the context.
@@ -45,8 +49,19 @@ func GetCurrentUserFromContext(ctx context.Context) (*models.User, bool) {
 
 // IsAdminFromContext checks if the current user is an admin.
 func IsAdminFromContext(ctx context.Context) bool {
-	isAdmin, ok := ctx.Value(ContextKeyUserIsAdmin).(bool)
-	return ok && isAdmin
+	return HasPermissionFromContext(ctx, authorization.PermissionAdminAccess)
+}
+
+// GetPermissionsFromContext retrieves resolved permissions from the context.
+func GetPermissionsFromContext(ctx context.Context) ([]string, bool) {
+	permissions, ok := ctx.Value(ContextKeyPermissions).([]string)
+	return permissions, ok
+}
+
+// HasPermissionFromContext checks if a permission is present in the resolved context.
+func HasPermissionFromContext(ctx context.Context, permission string) bool {
+	permissions, ok := GetPermissionsFromContext(ctx)
+	return ok && authorization.HasPermission(permissions, permission)
 }
 
 // securityRequirements holds parsed security requirements from an operation.
@@ -233,8 +248,11 @@ func extractTokenFromCookieHeader(cookieHeader string) string {
 
 // setUserInContext adds the authenticated user to the context.
 func setUserInContext(ctx context.Context, user *models.User) context.Context {
+	access := authorization.ResolveAccess(user)
 	ctx = context.WithValue(ctx, ContextKeyUserID, user.ID)
 	ctx = context.WithValue(ctx, ContextKeyCurrentUser, user)
-	ctx = context.WithValue(ctx, ContextKeyUserIsAdmin, pkgutils.UserHasRole(user.Roles, "admin"))
+	ctx = context.WithValue(ctx, ContextKeyUserIsAdmin, authorization.HasPermission(access.Permissions, authorization.PermissionAdminAccess))
+	ctx = context.WithValue(ctx, ContextKeyPermissions, access.Permissions)
+	ctx = context.WithValue(ctx, ContextKeyScopes, access.Scopes)
 	return ctx
 }

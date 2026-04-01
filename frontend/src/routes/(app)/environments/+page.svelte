@@ -6,6 +6,7 @@
 	import { handleApiResultWithCallbacks } from '$lib/utils/api.util';
 	import { openConfirmDialog } from '$lib/components/confirm-dialog';
 	import { m } from '$lib/paraglide/messages';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 	import { environmentManagementService } from '$lib/services/env-mgmt-service';
 	import { untrack } from 'svelte';
 	import { ResourcePageLayout, type ActionButton } from '$lib/layouts/index.js';
@@ -29,7 +30,7 @@
 		);
 	}
 
-	const currentUserIsAdmin = $derived(!!data.user?.roles?.includes('admin'));
+	const currentUserIsAdmin = $derived(isAdministrator(data.user));
 
 	async function handleBulkDelete() {
 		if (selectedIds.length === 0) return;

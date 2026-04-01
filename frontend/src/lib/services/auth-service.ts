@@ -3,7 +3,7 @@ import BaseAPIService from './api-service';
 import userStore from '$lib/stores/user-store';
 import type { User } from '$lib/types/user.type';
 import type { OidcStatusInfo } from '$lib/types/settings.type';
-import type { OidcUserInfo, LoginCredentials, LoginResponseData, AutoLoginConfig } from '$lib/types/auth.type';
+import type { LoginCredentials, LoginResponseData, AutoLoginConfig } from '$lib/types/auth.type';
 
 const REFRESH_TOKEN_KEY = 'arcane_refresh_token';
 const TOKEN_EXPIRY_KEY = 'arcane_token_expiry';
@@ -163,7 +163,7 @@ export class AuthService extends BaseAPIService {
 		token?: string;
 		refreshToken?: string;
 		expiresAt?: string;
-		user?: OidcUserInfo;
+		user?: User;
 		error?: string;
 	}> {
 		const response = await this.handleResponse<{
@@ -171,7 +171,7 @@ export class AuthService extends BaseAPIService {
 			token?: string;
 			refreshToken?: string;
 			expiresAt?: string;
-			user?: OidcUserInfo;
+			user?: User;
 			error?: string;
 		}>(this.api.post('/oidc/callback', { code, state }));
 

@@ -4,6 +4,7 @@
 	import { UniversalMobileCard } from '$lib/components/arcane-table';
 	import { UsersIcon, EnvironmentsIcon, EllipsisIcon, InspectIcon, TrashIcon, EdgeConnectionIcon } from '$lib/icons';
 	import { m } from '$lib/paraglide/messages';
+	import { isAdministrator } from '$lib/utils/authorization.util';
 	import { swarmService } from '$lib/services/swarm-service';
 	import type { SwarmNodeAgentDeployment, SwarmNodeSummary } from '$lib/types/swarm.type';
 	import type { Paginated, SearchPaginationSortRequest } from '$lib/types/pagination.type';
@@ -30,7 +31,7 @@
 	} = $props();
 
 	const storeUser = fromStore(userStore);
-	const isAdmin = $derived(!!storeUser.current?.roles?.includes('admin'));
+	const isAdmin = $derived(isAdministrator(storeUser.current));
 	let isLoading = $state(false);
 	let isAgentDialogOpen = $state(false);
 	let selectedNode = $state<SwarmNodeSummary | null>(null);

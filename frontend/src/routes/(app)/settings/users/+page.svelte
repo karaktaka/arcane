@@ -3,19 +3,24 @@
 	import { toast } from 'svelte-sonner';
 	import { handleApiResultWithCallbacks } from '$lib/utils/api.util';
 	import { tryCatch } from '$lib/utils/try-catch';
+	import type { RoleGroup } from '$lib/types/authorization.type';
+	import { settingsService } from '$lib/services/settings-service';
 	import UserTable from './user-table.svelte';
+	import RoleGroupsManager from './role-groups-manager.svelte';
 	import UserFormSheet from '$lib/components/sheets/user-form-sheet.svelte';
 	import type { SearchPaginationSortRequest } from '$lib/types/pagination.type';
 	import type { User } from '$lib/types/user.type';
 	import type { CreateUser } from '$lib/types/user.type';
 	import { m } from '$lib/paraglide/messages';
 	import { userService } from '$lib/services/user-service';
+	import { DEFAULT_ROLE } from '$lib/utils/roles.util';
 	import { untrack } from 'svelte';
 	import { SettingsPageLayout, type SettingsActionButton } from '$lib/layouts/index.js';
 
 	let { data } = $props();
 
 	let users = $state(untrack(() => data.users));
+	let roleGroups = $state<RoleGroup[]>(untrack(() => data.settings.authorizationRoleGroups ?? []));
 	let selectedIds = $state<string[]>([]);
 	let requestOptions = $state<SearchPaginationSortRequest>(untrack(() => data.userRequestOptions));
 
@@ -29,7 +34,8 @@
 	let isLoading = $state({
 		creating: false,
 		editing: false,
-		refresh: false
+		refresh: false,
+		roleGroups: false
 	});
 
 	function openCreateDialog() {
@@ -83,7 +89,7 @@
 					displayName: user.displayName,
 					email: user.email,
 					password: user.password!,
-					roles: user.roles ?? ['user']
+					roles: user.roles ?? [DEFAULT_ROLE]
 				};
 
 				const result = await tryCatch(userService.create(createUser));
@@ -100,6 +106,24 @@
 			}
 		} catch (error) {
 			console.error('Failed to submit user:', error);
+		}
+	}
+
+	async function handleRoleGroupsSave(nextGroups: RoleGroup[]) {
+		isLoading.roleGroups = true;
+
+		try {
+			const updated = await settingsService.updateSettings({
+				authorizationRoleGroups: nextGroups
+			});
+			roleGroups = updated.authorizationRoleGroups ?? nextGroups;
+			toast.success('Role groups updated.');
+		} catch (error) {
+			console.error('Failed to save role groups:', error);
+			toast.error('Failed to save role groups.');
+			throw error;
+		} finally {
+			isLoading.roleGroups = false;
 		}
 	}
 
@@ -123,6 +147,8 @@
 	{actionButtons}
 >
 	{#snippet mainContent()}
+		<RoleGroupsManager {roleGroups} isLoading={isLoading.roleGroups} onSave={handleRoleGroupsSave} />
+
 		<UserTable
 			bind:users
 			bind:selectedIds
@@ -135,11 +161,18 @@
 	{/snippet}
 
 	{#snippet additionalContent()}
-		<UserFormSheet bind:open={isDialogOpen.create} userToEdit={null} onSubmit={handleUserSubmit} isLoading={isLoading.creating} />
+		<UserFormSheet
+			bind:open={isDialogOpen.create}
+			userToEdit={null}
+			{roleGroups}
+			onSubmit={handleUserSubmit}
+			isLoading={isLoading.creating}
+		/>
 
 		<UserFormSheet
 			bind:open={isDialogOpen.edit}
 			{userToEdit}
+			{roleGroups}
 			onSubmit={handleUserSubmit}
 			isLoading={isLoading.editing}
 			allowUsernameEdit={true}

@@ -1,17 +1,28 @@
 <script lang="ts">
 	import * as ResponsiveDialog from '$lib/components/ui/responsive-dialog/index.js';
 	import { ArcaneButton } from '$lib/components/arcane-button/index.js';
+	import StatusBadge from '$lib/components/badges/status-badge.svelte';
 	import FormInput from '$lib/components/form/form-input.svelte';
-	import SwitchWithLabel from '$lib/components/form/labeled-switch.svelte';
+	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
+	import type { RoleGroup } from '$lib/types/authorization.type';
 	import type { User } from '$lib/types/user.type';
 	import { z } from 'zod/v4';
 	import { createForm, preventDefault } from '$lib/utils/form.utils';
 	import { isValidUserEmail } from '$lib/utils/email.utils';
 	import { m } from '$lib/paraglide/messages';
+	import {
+		getAllRoleGroups,
+		getEditableUserRoles,
+		getRoleBadgeVariant,
+		getRoleLabel,
+		ROLE_OPTIONS,
+		normalizeRoles
+	} from '$lib/utils/roles.util';
 
 	type UserFormProps = {
 		open: boolean;
 		userToEdit: User | null;
+		roleGroups?: RoleGroup[];
 		onSubmit: (data: { user: Partial<User> & { password?: string }; isEditMode: boolean; userId?: string }) => void;
 		isLoading: boolean;
 		allowUsernameEdit?: boolean;
@@ -20,6 +31,7 @@
 	let {
 		open = $bindable(false),
 		userToEdit = $bindable(),
+		roleGroups = [],
 		onSubmit,
 		isLoading,
 		allowUsernameEdit = false
@@ -39,7 +51,7 @@
 			.string()
 			.trim()
 			.refine((value) => value === '' || isValidUserEmail(value), m.common_invalid_email()),
-		isAdmin: z.boolean().default(false)
+		roles: z.array(z.string()).min(1, 'Select at least one role')
 	});
 
 	let formData = $derived({
@@ -47,10 +59,11 @@
 		password: '',
 		displayName: userToEdit?.displayName || '',
 		email: userToEdit?.email || '',
-		isAdmin: Boolean(userToEdit?.roles?.includes('admin'))
+		roles: getEditableUserRoles(userToEdit)
 	});
 
 	let { inputs, ...form } = $derived(createForm<typeof formSchema>(formSchema, formData));
+	let availableRoleGroups = $derived(getAllRoleGroups(roleGroups));
 
 	function handleSubmit() {
 		const data = form.validate();
@@ -59,7 +72,7 @@
 		// For OIDC users, only allow role changes
 		if (isOidcUser) {
 			onSubmit({
-				user: { roles: [data.isAdmin ? 'admin' : 'user'] },
+				user: { roles: data.roles },
 				isEditMode,
 				userId: userToEdit?.id
 			});
@@ -68,7 +81,7 @@
 
 		const userData: Partial<User> & { password?: string } = {
 			displayName: data.displayName,
-			roles: [data.isAdmin ? 'admin' : 'user']
+			roles: data.roles
 		};
 
 		if (data.email) {
@@ -93,6 +106,25 @@
 		if (!newOpenState) {
 			userToEdit = null;
 		}
+	}
+
+	function toggleRole(role: string, checked: boolean) {
+		const currentRoles = $inputs.roles.value ?? [];
+		let nextRoles = currentRoles;
+
+		if (checked) {
+			if (!currentRoles.includes(role)) {
+				nextRoles = [...currentRoles, role];
+			}
+		} else {
+			nextRoles = currentRoles.filter((value) => value !== role);
+		}
+
+		form.setValue('roles', normalizeRoles(nextRoles));
+	}
+
+	function applyRoleGroup(group: RoleGroup) {
+		form.setValue('roles', normalizeRoles([...($inputs.roles.value ?? []), ...group.roles]));
 	}
 </script>
 
@@ -148,12 +180,65 @@
 				disabled={isOidcUser}
 				bind:input={$inputs.email}
 			/>
-			<SwitchWithLabel
-				id="isAdminSwitch"
-				label={m.common_admin()}
-				description={m.users_administrator_description()}
-				bind:checked={$inputs.isAdmin.value}
-			/>
+
+			<div class="space-y-3">
+				<div>
+					<div class="text-sm font-medium">Role groups</div>
+					<div class="text-muted-foreground text-xs">Apply a saved role bundle, then fine-tune individual roles below.</div>
+				</div>
+
+				<div class="grid gap-2">
+					{#each availableRoleGroups as group}
+						<div class="border-border bg-card flex flex-col gap-3 rounded-xl border p-3">
+							<div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+								<div class="min-w-0">
+									<div class="text-sm font-medium">{group.name}</div>
+									<p class="text-muted-foreground text-xs">
+										{group.description || 'Reusable role bundle'}
+									</p>
+								</div>
+								<ArcaneButton action="base" tone="outline" type="button" class="shrink-0" onclick={() => applyRoleGroup(group)}>
+									Apply group
+								</ArcaneButton>
+							</div>
+							<div class="flex flex-wrap gap-2">
+								{#each group.roles as role}
+									<StatusBadge text={getRoleLabel(role)} variant={getRoleBadgeVariant(role)} size="sm" minWidth="none" />
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+
+			<div class="space-y-3">
+				<div>
+					<div class="text-sm font-medium">Roles</div>
+					<div class="text-muted-foreground text-xs">Assign built-in roles to define this user's access permissions.</div>
+				</div>
+
+				<div class="grid gap-3 md:grid-cols-2">
+					{#each ROLE_OPTIONS as role}
+						<label class="border-border bg-card flex cursor-pointer items-start gap-3 rounded-xl border p-3">
+							<Checkbox
+								checked={$inputs.roles.value.includes(role.value)}
+								onCheckedChange={(checked) => toggleRole(role.value, checked === true)}
+							/>
+							<div class="min-w-0 space-y-1">
+								<div class="flex flex-wrap items-center gap-2">
+									<span class="text-sm font-medium">{role.label}</span>
+									<StatusBadge text={role.label} variant={role.variant} size="sm" minWidth="none" />
+								</div>
+								<p class="text-muted-foreground text-xs">{role.description}</p>
+							</div>
+						</label>
+					{/each}
+				</div>
+
+				{#if $inputs.roles.error}
+					<p class="text-destructive text-xs">{$inputs.roles.error}</p>
+				{/if}
+			</div>
 		</form>
 	{/snippet}
 

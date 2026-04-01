@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	DefaultRole          = "user"
+	DefaultRole          = RoleOperator
 	RoleViewer           = "viewer"
 	RoleOperator         = "operator"
 	RoleEnvironmentAdmin = "environment-admin"
@@ -142,6 +142,10 @@ var rolePermissions = map[string][]string{
 	RoleSuperAdmin: {"*"},
 }
 
+// legacyRoleMap preserves compatibility with existing stored role values while
+// Arcane transitions from binary role checks to built-in RBAC roles.
+// Historical admin variants all map to super-admin, while the old "user" role
+// maps to the day-one operator baseline used by the new UI and policies.
 var legacyRoleMap = map[string][]string{
 	"admin":       {RoleSuperAdmin},
 	"super-admin": {RoleSuperAdmin},

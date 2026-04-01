@@ -165,6 +165,7 @@ func (s *SettingsService) getDefaultSettings() *models.Settings {
 		GitSyncMaxTotalSizeMb:      models.SettingVariable{Value: "50"},
 		GitSyncMaxBinarySizeMb:     models.SettingVariable{Value: "10"},
 		EnvironmentHealthInterval:  models.SettingVariable{Value: "0 */2 * * * *"},
+		AuthorizationRoleGroups:    models.SettingVariable{Value: "[]"},
 
 		DockerAPITimeout:       models.SettingVariable{Value: "30"},
 		DockerImagePullTimeout: models.SettingVariable{Value: "600"},

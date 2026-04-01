@@ -153,6 +153,8 @@ type Settings struct {
 	AgentToken SettingVariable `key:"agentToken,internal,sensitive"`
 	InstanceID SettingVariable `key:"instanceId,internal"`
 
+	AuthorizationRoleGroups SettingVariable `key:"authorizationRoleGroups,local" meta:"label=Role Groups;type=textarea;keywords=roles,groups,rbac,permissions,access,users;category=users;description=Reusable role bundles for assigning access to users"`
+
 	// Users category (admin management page - no actual settings)
 	UsersCategoryPlaceholder SettingVariable `key:"usersCategory,internal" meta:"label=Users;type=internal;keywords=users,accounts,management,admin,access,permissions,roles;category=users;description=Manage user accounts and permissions" catmeta:"id=users;title=Users;icon=user;url=/settings/users;description=Manage user accounts and access control"`
 

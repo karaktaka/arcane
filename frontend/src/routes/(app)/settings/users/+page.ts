@@ -1,3 +1,4 @@
+import { settingsService } from '$lib/services/settings-service';
 import { userService } from '$lib/services/user-service';
 import { queryKeys } from '$lib/query/query-keys';
 import type { SearchPaginationSortRequest } from '$lib/types/pagination.type';
@@ -23,8 +24,14 @@ export const load: PageLoad = async ({ parent }) => {
 		queryFn: () => userService.getUsers(userRequestOptions)
 	});
 
+	const settings = await queryClient.fetchQuery({
+		queryKey: queryKeys.settings.global(),
+		queryFn: () => settingsService.getSettings()
+	});
+
 	return {
 		users,
-		userRequestOptions
+		userRequestOptions,
+		settings
 	};
 };

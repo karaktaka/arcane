@@ -13,6 +13,7 @@
 	import { UniversalMobileCard } from '$lib/components/arcane-table';
 	import { m } from '$lib/paraglide/messages';
 	import { userService } from '$lib/services/user-service';
+	import { getEditableUserRoles, getRoleBadgeVariant, getRoleLabel } from '$lib/utils/roles.util';
 	import { UserIcon, TrashIcon, EditIcon, EllipsisIcon } from '$lib/icons';
 
 	let {
@@ -118,14 +119,8 @@
 		});
 	}
 
-	function getRoleBadgeVariant(roles: string[]) {
-		if (roles?.includes('admin')) return 'red';
-		return 'green';
-	}
-
-	function getRoleText(roles: string[]) {
-		if (roles?.includes('admin')) return m.common_admin();
-		return m.common_user();
+	function getDisplayRoles(user: User) {
+		return getEditableUserRoles(user);
 	}
 
 	const columns = [
@@ -169,7 +164,11 @@
 {/snippet}
 
 {#snippet RoleCell({ item }: { item: User })}
-	<StatusBadge text={getRoleText(item.roles)} variant={getRoleBadgeVariant(item.roles)} />
+	<div class="flex flex-wrap gap-2">
+		{#each getDisplayRoles(item) as role}
+			<StatusBadge text={getRoleLabel(role)} variant={getRoleBadgeVariant(role)} minWidth="none" size="sm" />
+		{/each}
+	</div>
 {/snippet}
 
 {#snippet UserMobileCardSnippet({ item, mobileFieldVisibility }: { item: User; mobileFieldVisibility: MobileFieldVisibility })}
@@ -181,10 +180,10 @@
 		badges={[
 			(item: User) =>
 				(mobileFieldVisibility.roles ?? true)
-					? {
-							variant: getRoleBadgeVariant(item.roles) === 'red' ? 'red' : 'green',
-							text: getRoleText(item.roles)
-						}
+					? (getDisplayRoles(item).map((role) => ({
+							variant: getRoleBadgeVariant(role),
+							text: getRoleLabel(role)
+						}))[0] ?? null)
 					: null
 		]}
 		fields={[
@@ -212,14 +211,12 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end">
 			<DropdownMenu.Group>
-				{#if !item.oidcSubjectId}
-					<DropdownMenu.Item onclick={() => onEditUser(item)}>
-						<EditIcon class="size-4" />
-						{m.common_edit()}
-					</DropdownMenu.Item>
+				<DropdownMenu.Item onclick={() => onEditUser(item)}>
+					<EditIcon class="size-4" />
+					{m.common_edit()}
+				</DropdownMenu.Item>
 
-					<DropdownMenu.Separator />
-				{/if}
+				<DropdownMenu.Separator />
 
 				<DropdownMenu.Item
 					variant="destructive"

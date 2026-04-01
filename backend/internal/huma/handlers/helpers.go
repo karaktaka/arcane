@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/getarcaneapp/arcane/backend/internal/authorization"
@@ -16,7 +17,7 @@ func checkAdmin(ctx context.Context) error {
 
 func requirePermission(ctx context.Context, permission string) error {
 	if !humamw.HasPermissionFromContext(ctx, permission) {
-		return huma.Error403Forbidden("permission denied")
+		return huma.Error403Forbidden("permission denied: " + permission)
 	}
 	return nil
 }
@@ -27,7 +28,7 @@ func requireAnyPermission(ctx context.Context, permissions ...string) error {
 			return nil
 		}
 	}
-	return huma.Error403Forbidden("permission denied")
+	return huma.Error403Forbidden("permission denied: requires one of [" + strings.Join(permissions, ", ") + "]")
 }
 
 // buildPaginationParams converts query parameters to pagination.QueryParams.

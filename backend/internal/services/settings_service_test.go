@@ -44,7 +44,7 @@ func TestSettingsService_EnsureDefaultSettings_Idempotent(t *testing.T) {
 	require.Equal(t, count1, count2)
 
 	// Spot-check core and automation defaults exist with correct values
-	for _, key := range []string{"authLocalEnabled", "projectsDirectory", "followProjectSymlinks", "autoUpdateExcludedContainers", "vulnerabilityScanEnabled", "vulnerabilityScanInterval", "trivyImage", "trivyNetwork", "trivySecurityOpts", "trivyPrivileged", "trivyPreserveCacheOnVolumePrune", "trivyResourceLimitsEnabled", "trivyCpuLimit", "trivyMemoryLimitMb", "trivyConcurrentScanContainers", "gitSyncMaxFiles", "gitSyncMaxTotalSizeMb", "gitSyncMaxBinarySizeMb"} {
+	for _, key := range []string{"authLocalEnabled", "projectsDirectory", "followProjectSymlinks", "autoUpdateExcludedContainers", "vulnerabilityScanEnabled", "vulnerabilityScanInterval", "trivyImage", "trivyNetwork", "trivySecurityOpts", "trivyPrivileged", "trivyPreserveCacheOnVolumePrune", "trivyResourceLimitsEnabled", "trivyCpuLimit", "trivyMemoryLimitMb", "trivyConcurrentScanContainers", "gitSyncMaxFiles", "gitSyncMaxTotalSizeMb", "gitSyncMaxBinarySizeMb", "authorizationRoleGroups"} {
 		var sv models.SettingVariable
 		err := svc.db.WithContext(ctx).Where("key = ?", key).First(&sv).Error
 		require.NoErrorf(t, err, "missing default key %s", key)
@@ -82,6 +82,8 @@ func TestSettingsService_EnsureDefaultSettings_Idempotent(t *testing.T) {
 			require.Equal(t, "50", sv.Value)
 		case "gitSyncMaxBinarySizeMb":
 			require.Equal(t, "10", sv.Value)
+		case "authorizationRoleGroups":
+			require.Equal(t, "[]", sv.Value)
 		}
 	}
 }
@@ -127,6 +129,25 @@ func TestSettingsService_GetSettings_UsesCachedSnapshotWithoutDatabase(t *testin
 	settings, err := svc.GetSettings(ctx)
 	require.NoError(t, err)
 	require.Equal(t, "http://cached", settings.BaseServerURL.Value)
+}
+
+func TestSettingsService_RoleGroupsSetting_RoundTripsJSON(t *testing.T) {
+	ctx := context.Background()
+	db := setupSettingsTestDB(t)
+	svc, err := NewSettingsService(ctx, db)
+	require.NoError(t, err)
+
+	const value = `[{"id":"ops","name":"Operations","roles":["operator","environment-admin"]}]`
+	require.NoError(t, svc.UpdateSetting(ctx, "authorizationRoleGroups", value))
+
+	settings, err := svc.GetSettings(ctx)
+	require.NoError(t, err)
+	require.Equal(t, value, settings.AuthorizationRoleGroups.Value)
+
+	var decoded []map[string]any
+	require.NoError(t, json.Unmarshal([]byte(settings.AuthorizationRoleGroups.Value), &decoded))
+	require.Len(t, decoded, 1)
+	require.Equal(t, "ops", decoded[0]["id"])
 }
 
 func TestSettingsService_PruneUnknownSettings_RemovesStaleKeys(t *testing.T) {

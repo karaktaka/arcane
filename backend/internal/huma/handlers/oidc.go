@@ -235,7 +235,7 @@ func (h *OidcHandler) GetOidcAuthUrl(ctx context.Context, input *GetOidcAuthUrlI
 
 // HandleOidcCallback processes the OIDC callback and completes authentication.
 func (h *OidcHandler) HandleOidcCallback(ctx context.Context, input *HandleOidcCallbackInput) (*HandleOidcCallbackOutput, error) {
-	if h.authService == nil || h.oidcService == nil {
+	if h.userService == nil || h.authService == nil || h.oidcService == nil {
 		return nil, huma.Error500InternalServerError("service not available")
 	}
 
@@ -265,7 +265,7 @@ func (h *OidcHandler) HandleOidcCallback(ctx context.Context, input *HandleOidcC
 
 	userResp, err := h.userService.ToUserResponseDto(ctx, *userModel)
 	if err != nil {
-		return nil, huma.Error500InternalServerError((&common.UserMappingError{Err: err}).Error())
+		return nil, huma.Error500InternalServerError("failed to convert OIDC user to response DTO")
 	}
 
 	// Calculate cookie max age
@@ -283,7 +283,7 @@ func (h *OidcHandler) HandleOidcCallback(ctx context.Context, input *HandleOidcC
 			Token:        tokenPair.AccessToken,
 			RefreshToken: tokenPair.RefreshToken,
 			ExpiresAt:    tokenPair.ExpiresAt,
-			User: userResp,
+			User:         userResp,
 		},
 	}, nil
 }
@@ -315,7 +315,7 @@ func (h *OidcHandler) InitiateDeviceAuth(ctx context.Context, _ *InitiateDeviceA
 
 // ExchangeDeviceToken exchanges a device code for authentication tokens.
 func (h *OidcHandler) ExchangeDeviceToken(ctx context.Context, input *ExchangeDeviceTokenInput) (*ExchangeDeviceTokenOutput, error) {
-	if h.authService == nil || h.oidcService == nil {
+	if h.userService == nil || h.authService == nil || h.oidcService == nil {
 		return nil, huma.Error500InternalServerError("service not available")
 	}
 
@@ -348,7 +348,7 @@ func (h *OidcHandler) ExchangeDeviceToken(ctx context.Context, input *ExchangeDe
 
 	userResp, err := h.userService.ToUserResponseDto(ctx, *userModel)
 	if err != nil {
-		return nil, huma.Error500InternalServerError((&common.UserMappingError{Err: err}).Error())
+		return nil, huma.Error500InternalServerError("failed to convert device token user to response DTO")
 	}
 
 	maxAge := max(int(time.Until(tokenPair.ExpiresAt).Seconds()), 0)
@@ -363,7 +363,7 @@ func (h *OidcHandler) ExchangeDeviceToken(ctx context.Context, input *ExchangeDe
 			Token:        tokenPair.AccessToken,
 			RefreshToken: tokenPair.RefreshToken,
 			ExpiresAt:    tokenPair.ExpiresAt,
-			User: userResp,
+			User:         userResp,
 		},
 	}, nil
 }

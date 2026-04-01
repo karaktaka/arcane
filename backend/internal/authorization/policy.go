@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	DefaultRole          = "user"
 	RoleViewer           = "viewer"
 	RoleOperator         = "operator"
 	RoleEnvironmentAdmin = "environment-admin"
@@ -17,57 +18,57 @@ const (
 )
 
 const (
-	PermissionAdminAccess           = "admin.access"
-	PermissionDashboardRead         = "dashboard.read"
-	PermissionEnvironmentsRead      = "environments.read"
-	PermissionEnvironmentsManage    = "environments.manage"
-	PermissionProjectsRead          = "projects.read"
-	PermissionProjectsManage        = "projects.manage"
-	PermissionContainersRead        = "containers.read"
-	PermissionContainersManage      = "containers.manage"
-	PermissionImagesRead            = "images.read"
-	PermissionImagesManage          = "images.manage"
-	PermissionVolumesRead           = "volumes.read"
-	PermissionVolumesManage         = "volumes.manage"
-	PermissionNetworksRead          = "networks.read"
-	PermissionNetworksManage        = "networks.manage"
-	PermissionPortsRead             = "ports.read"
-	PermissionPortsManage           = "ports.manage"
-	PermissionBuildsRead            = "builds.read"
-	PermissionBuildsManage          = "builds.manage"
-	PermissionTemplatesRead         = "templates.read"
-	PermissionTemplatesManage       = "templates.manage"
-	PermissionGitRead               = "git.read"
-	PermissionGitManage             = "git.manage"
-	PermissionGitOpsManage          = "gitops.manage"
-	PermissionLogsRead              = "logs.read"
-	PermissionExecContainers        = "containers.exec"
-	PermissionTerminalContainers    = "containers.terminal"
-	PermissionDeployProjects        = "projects.deploy"
-	PermissionUsersManage           = "users.manage"
-	PermissionAuthenticationManage  = "authentication.manage"
-	PermissionSettingsManage        = "settings.manage"
-	PermissionAPIKeysManage         = "api-keys.manage"
-	PermissionEventsRead            = "events.read"
-	PermissionNotificationsManage   = "notifications.manage"
-	PermissionRegistriesManage      = "registries.manage"
-	PermissionUpdaterManage         = "updater.manage"
-	PermissionDiagnosticsRead       = "diagnostics.read"
-	PermissionSystemManage          = "system.manage"
-	PermissionSecurityManage        = "security.manage"
-	PermissionSwarmManage           = "swarm.manage"
-	PermissionElevationsActivate    = "elevations.activate"
-	PermissionElevationsApprove     = "elevations.approve"
-	PermissionAuthorizationManage   = "authorization.manage"
+	PermissionAdminAccess          = "admin.access"
+	PermissionDashboardRead        = "dashboard.read"
+	PermissionEnvironmentsRead     = "environments.read"
+	PermissionEnvironmentsManage   = "environments.manage"
+	PermissionProjectsRead         = "projects.read"
+	PermissionProjectsManage       = "projects.manage"
+	PermissionContainersRead       = "containers.read"
+	PermissionContainersManage     = "containers.manage"
+	PermissionImagesRead           = "images.read"
+	PermissionImagesManage         = "images.manage"
+	PermissionVolumesRead          = "volumes.read"
+	PermissionVolumesManage        = "volumes.manage"
+	PermissionNetworksRead         = "networks.read"
+	PermissionNetworksManage       = "networks.manage"
+	PermissionPortsRead            = "ports.read"
+	PermissionPortsManage          = "ports.manage"
+	PermissionBuildsRead           = "builds.read"
+	PermissionBuildsManage         = "builds.manage"
+	PermissionTemplatesRead        = "templates.read"
+	PermissionTemplatesManage      = "templates.manage"
+	PermissionGitRead              = "git.read"
+	PermissionGitManage            = "git.manage"
+	PermissionGitOpsManage         = "gitops.manage"
+	PermissionLogsRead             = "logs.read"
+	PermissionExecContainers       = "containers.exec"
+	PermissionTerminalContainers   = "containers.terminal"
+	PermissionDeployProjects       = "projects.deploy"
+	PermissionUsersManage          = "users.manage"
+	PermissionAuthenticationManage = "authentication.manage"
+	PermissionSettingsManage       = "settings.manage"
+	PermissionAPIKeysManage        = "api-keys.manage"
+	PermissionEventsRead           = "events.read"
+	PermissionNotificationsManage  = "notifications.manage"
+	PermissionRegistriesManage     = "registries.manage"
+	PermissionUpdaterManage        = "updater.manage"
+	PermissionDiagnosticsRead      = "diagnostics.read"
+	PermissionSystemManage         = "system.manage"
+	PermissionSecurityManage       = "security.manage"
+	PermissionSwarmManage          = "swarm.manage"
+	PermissionElevationsActivate   = "elevations.activate"
+	PermissionElevationsApprove    = "elevations.approve"
+	PermissionAuthorizationManage  = "authorization.manage"
 )
 
 type ResolvedAccess struct {
-	AssignedRoles     []string
-	EffectiveRoles    []string
-	Permissions       []string
-	Scopes            []string
-	EligibleRoles     []string
-	ActiveElevations  []string
+	AssignedRoles       []string
+	EffectiveRoles      []string
+	Permissions         []string
+	Scopes              []string
+	EligibleRoles       []string
+	ActiveElevations    []string
 	CanRequestElevation bool
 }
 
@@ -188,7 +189,7 @@ func HasAnyPermission(permissions []string, required ...string) bool {
 
 func normalizeRoles(roles []string) []string {
 	if len(roles) == 0 {
-		return []string{"user"}
+		return []string{DefaultRole}
 	}
 
 	normalized := make([]string, 0, len(roles))
@@ -206,7 +207,7 @@ func normalizeRoles(roles []string) []string {
 	}
 
 	if len(normalized) == 0 {
-		return []string{"user"}
+		return []string{DefaultRole}
 	}
 
 	return normalized

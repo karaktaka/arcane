@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/getarcaneapp/arcane/backend/internal/authorization"
 	humamw "github.com/getarcaneapp/arcane/backend/internal/huma/middleware"
 	"github.com/getarcaneapp/arcane/backend/internal/models"
 	"github.com/getarcaneapp/arcane/backend/internal/services"
@@ -43,7 +44,8 @@ func createHandlerTestUser(t *testing.T, svc *services.UserService, id, username
 }
 
 func adminContext() context.Context {
-	return context.WithValue(context.Background(), humamw.ContextKeyUserIsAdmin, true)
+	ctx := context.WithValue(context.Background(), humamw.ContextKeyUserIsAdmin, true)
+	return context.WithValue(ctx, humamw.ContextKeyPermissions, []string{authorization.PermissionAdminAccess})
 }
 
 func TestDeleteUserReturnsConflictForLastAdmin(t *testing.T) {

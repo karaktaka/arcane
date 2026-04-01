@@ -84,7 +84,7 @@
 			};
 		},
 		onSuccess: async ({ authResult, redirectTo }) => {
-			await userStore.setUser(authResult.user!);
+			userStore.setUser(authResult.user!);
 			await invalidateAll();
 			const settings = await queryClient.fetchQuery({
 				queryKey: queryKeys.settings.global(),

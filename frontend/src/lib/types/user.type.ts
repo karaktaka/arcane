@@ -24,6 +24,7 @@ export type User = {
 
 export type CreateUser = Omit<
 	User,
+	// Omit computed RBAC fields and server-managed identifiers from create payloads.
 	| 'id'
 	| 'createdAt'
 	| 'updatedAt'

@@ -94,12 +94,46 @@
 		goto(categoryUrl);
 	}
 
+	function localizeSetting(categoryId: string, setting: SettingsCategory['settings'][number]) {
+		if (categoryId === 'rbac' && setting.key === 'authorizationRoles') {
+			return {
+				...setting,
+				label: m.rbac_roles_title(),
+				description: m.rbac_settings_roles_description()
+			};
+		}
+
+		if (categoryId === 'rbac' && setting.key === 'authorizationRoleGroups') {
+			return {
+				...setting,
+				label: m.rbac_bundles_title(),
+				description: m.rbac_settings_bundles_description()
+			};
+		}
+
+		return setting;
+	}
+
+	function localizeCategory(category: SettingsCategory): SettingsCategory {
+		if (category.id !== 'rbac') {
+			return category;
+		}
+
+		return {
+			...category,
+			title: m.rbac_title(),
+			description: m.rbac_settings_category_description(),
+			settings: category.settings.map((setting) => localizeSetting(category.id, setting)),
+			matchingSettings: category.matchingSettings?.map((setting) => localizeSetting(category.id, setting))
+		};
+	}
+
 	function isVisibleCategory(category: SettingsCategory) {
 		return !hiddenCategoryUrls.has(category.url);
 	}
 
 	function sortCategories(categories: SettingsCategory[]) {
-		return [...categories].sort((a, b) => a.title.localeCompare(b.title));
+		return [...categories].map(localizeCategory).sort((a, b) => a.title.localeCompare(b.title));
 	}
 
 	function clearSearch() {

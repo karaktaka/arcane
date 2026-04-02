@@ -26,7 +26,7 @@ func createTestUser(t *testing.T, svc *UserService, id, username string, roles m
 
 func TestDeleteUserRejectsDeletingOnlyAdmin(t *testing.T) {
 	db := setupAuthServiceTestDB(t)
-	svc := NewUserService(db)
+	svc := NewUserService(db, nil)
 	ctx := context.Background()
 
 	admin := createTestUser(t, svc, "admin-1", "arcane", models.StringSlice{"Admin"})
@@ -41,7 +41,7 @@ func TestDeleteUserRejectsDeletingOnlyAdmin(t *testing.T) {
 
 func TestDeleteUserAllowsDeletingNonAdmin(t *testing.T) {
 	db := setupAuthServiceTestDB(t)
-	svc := NewUserService(db)
+	svc := NewUserService(db, nil)
 	ctx := context.Background()
 
 	createTestUser(t, svc, "admin-1", "arcane", models.StringSlice{"admin"})
@@ -56,7 +56,7 @@ func TestDeleteUserAllowsDeletingNonAdmin(t *testing.T) {
 
 func TestDeleteUserAllowsDeletingAdminWhenAnotherAdminExists(t *testing.T) {
 	db := setupAuthServiceTestDB(t)
-	svc := NewUserService(db)
+	svc := NewUserService(db, nil)
 	ctx := context.Background()
 
 	adminToDelete := createTestUser(t, svc, "admin-1", "arcane", models.StringSlice{"Admin"})
@@ -71,7 +71,7 @@ func TestDeleteUserAllowsDeletingAdminWhenAnotherAdminExists(t *testing.T) {
 
 func TestUpdateUserRejectsRemovingAdminFromOnlyAdmin(t *testing.T) {
 	db := setupAuthServiceTestDB(t)
-	svc := NewUserService(db)
+	svc := NewUserService(db, nil)
 	ctx := context.Background()
 
 	admin := createTestUser(t, svc, "admin-1", "arcane", models.StringSlice{"ADMIN"})
@@ -87,7 +87,7 @@ func TestUpdateUserRejectsRemovingAdminFromOnlyAdmin(t *testing.T) {
 
 func TestUpdateUserAllowsRemovingAdminWhenAnotherAdminExists(t *testing.T) {
 	db := setupAuthServiceTestDB(t)
-	svc := NewUserService(db)
+	svc := NewUserService(db, nil)
 	ctx := context.Background()
 
 	admin := createTestUser(t, svc, "admin-1", "arcane", models.StringSlice{"admin"})
@@ -106,7 +106,7 @@ func TestUpdateUserAllowsRemovingAdminWhenAnotherAdminExists(t *testing.T) {
 
 func TestListUsersPaginatedSetsCanDeleteFromGlobalAdminCount(t *testing.T) {
 	db := setupAuthServiceTestDB(t)
-	svc := NewUserService(db)
+	svc := NewUserService(db, nil)
 	ctx := context.Background()
 
 	lastAdmin := createTestUser(t, svc, "admin-1", "arcane", models.StringSlice{"admin"})

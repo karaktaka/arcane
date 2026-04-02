@@ -1,4 +1,4 @@
-import type { RoleGroup } from '$lib/types/authorization.type';
+import type { AuthorizationRole, RoleGroup } from '$lib/types/authorization.type';
 import type { ApplicationTheme } from '$lib/types/settings.type';
 
 export type LocalSettings = {
@@ -9,6 +9,7 @@ export type LocalSettings = {
 	mobileNavigationShowLabels: boolean;
 	sidebarHoverExpansion: boolean;
 	keyboardShortcutsEnabled: boolean;
+	authorizationRoles: AuthorizationRole[];
 	authorizationRoleGroups: RoleGroup[];
 };
 
@@ -36,6 +37,7 @@ const LOCAL_SETTING_KEYS = new Set([
 	'oidcAdminValue',
 	'oidcProviderName',
 	'oidcProviderLogoUrl',
+	'authorizationRoles',
 	'authorizationRoleGroups'
 ]);
 

@@ -50,7 +50,7 @@ func adminContext() context.Context {
 
 func TestDeleteUserReturnsConflictForLastAdmin(t *testing.T) {
 	db := setupUserHandlerTestDB(t)
-	userSvc := services.NewUserService(db)
+	userSvc := services.NewUserService(db, nil)
 	handler := &UserHandler{userService: userSvc}
 	admin := createHandlerTestUser(t, userSvc, "admin-1", "arcane", models.StringSlice{"admin"})
 
@@ -65,7 +65,7 @@ func TestDeleteUserReturnsConflictForLastAdmin(t *testing.T) {
 
 func TestUpdateUserReturnsConflictWhenRemovingLastAdminRole(t *testing.T) {
 	db := setupUserHandlerTestDB(t)
-	userSvc := services.NewUserService(db)
+	userSvc := services.NewUserService(db, nil)
 	handler := &UserHandler{userService: userSvc}
 	admin := createHandlerTestUser(t, userSvc, "admin-1", "arcane", models.StringSlice{"ADMIN"})
 

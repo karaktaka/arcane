@@ -21,7 +21,7 @@ func setupSettingsTestDB(t *testing.T) *database.DB {
 	t.Helper()
 	db, err := gorm.Open(glsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.SettingVariable{}))
+	require.NoError(t, db.AutoMigrate(&models.SettingVariable{}, &models.AuthorizationRole{}, &models.AuthorizationRoleGroup{}))
 	return &database.DB{DB: db}
 }
 
@@ -44,7 +44,7 @@ func TestSettingsService_EnsureDefaultSettings_Idempotent(t *testing.T) {
 	require.Equal(t, count1, count2)
 
 	// Spot-check core and automation defaults exist with correct values
-	for _, key := range []string{"authLocalEnabled", "projectsDirectory", "followProjectSymlinks", "autoUpdateExcludedContainers", "vulnerabilityScanEnabled", "vulnerabilityScanInterval", "trivyImage", "trivyNetwork", "trivySecurityOpts", "trivyPrivileged", "trivyPreserveCacheOnVolumePrune", "trivyResourceLimitsEnabled", "trivyCpuLimit", "trivyMemoryLimitMb", "trivyConcurrentScanContainers", "gitSyncMaxFiles", "gitSyncMaxTotalSizeMb", "gitSyncMaxBinarySizeMb", "authorizationRoleGroups"} {
+	for _, key := range []string{"authLocalEnabled", "projectsDirectory", "followProjectSymlinks", "autoUpdateExcludedContainers", "vulnerabilityScanEnabled", "vulnerabilityScanInterval", "trivyImage", "trivyNetwork", "trivySecurityOpts", "trivyPrivileged", "trivyPreserveCacheOnVolumePrune", "trivyResourceLimitsEnabled", "trivyCpuLimit", "trivyMemoryLimitMb", "trivyConcurrentScanContainers", "gitSyncMaxFiles", "gitSyncMaxTotalSizeMb", "gitSyncMaxBinarySizeMb"} {
 		var sv models.SettingVariable
 		err := svc.db.WithContext(ctx).Where("key = ?", key).First(&sv).Error
 		require.NoErrorf(t, err, "missing default key %s", key)
@@ -82,10 +82,12 @@ func TestSettingsService_EnsureDefaultSettings_Idempotent(t *testing.T) {
 			require.Equal(t, "50", sv.Value)
 		case "gitSyncMaxBinarySizeMb":
 			require.Equal(t, "10", sv.Value)
-		case "authorizationRoleGroups":
-			require.Equal(t, "[]", sv.Value)
 		}
 	}
+
+	var legacyRBACCount int64
+	require.NoError(t, svc.db.WithContext(ctx).Model(&models.SettingVariable{}).Where("key IN ?", []string{"authorizationRoles", "authorizationRoleGroups"}).Count(&legacyRBACCount).Error)
+	require.Zero(t, legacyRBACCount)
 }
 
 func TestSettingsService_EnsureDefaultSettings_OverridesExistingTrivyImage(t *testing.T) {
@@ -144,10 +146,99 @@ func TestSettingsService_RoleGroupsSetting_RoundTripsJSON(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, value, settings.AuthorizationRoleGroups.Value)
 
+	var stored []models.AuthorizationRoleGroup
+	require.NoError(t, svc.db.WithContext(ctx).Order("group_id asc").Find(&stored).Error)
+	require.Len(t, stored, 1)
+	require.Equal(t, "ops", stored[0].GroupID)
+	require.Equal(t, models.StringSlice{"operator", "environment-admin"}, stored[0].Roles)
+
 	var decoded []map[string]any
 	require.NoError(t, json.Unmarshal([]byte(settings.AuthorizationRoleGroups.Value), &decoded))
 	require.Len(t, decoded, 1)
 	require.Equal(t, "ops", decoded[0]["id"])
+
+	var legacy models.SettingVariable
+	err = svc.db.WithContext(ctx).Where("key = ?", "authorizationRoleGroups").First(&legacy).Error
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+}
+
+func TestSettingsService_RolesSetting_RoundTripsJSON(t *testing.T) {
+	ctx := context.Background()
+	db := setupSettingsTestDB(t)
+	svc, err := NewSettingsService(ctx, db)
+	require.NoError(t, err)
+
+	const value = `[{"id":"auditor","name":"Auditor","permissions":["dashboard.read","logs.read"]}]`
+	require.NoError(t, svc.UpdateSetting(ctx, "authorizationRoles", value))
+
+	settings, err := svc.GetSettings(ctx)
+	require.NoError(t, err)
+	require.Equal(t, value, settings.AuthorizationRoles.Value)
+
+	var stored []models.AuthorizationRole
+	require.NoError(t, svc.db.WithContext(ctx).Order("role_id asc").Find(&stored).Error)
+	require.Len(t, stored, 1)
+	require.Equal(t, "auditor", stored[0].RoleID)
+	require.Equal(t, models.StringSlice{"dashboard.read", "logs.read"}, stored[0].Permissions)
+
+	var decoded []map[string]any
+	require.NoError(t, json.Unmarshal([]byte(settings.AuthorizationRoles.Value), &decoded))
+	require.Len(t, decoded, 1)
+	require.Equal(t, "auditor", decoded[0]["id"])
+
+	var legacy models.SettingVariable
+	err = svc.db.WithContext(ctx).Where("key = ?", "authorizationRoles").First(&legacy).Error
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+}
+
+func TestSettingsService_UpdateSettings_PersistsAuthorizationRoles(t *testing.T) {
+	ctx := context.Background()
+	db := setupSettingsTestDB(t)
+	svc, err := NewSettingsService(ctx, db)
+	require.NoError(t, err)
+
+	value := `[{"id":"deployer","name":"Deployer","permissions":["projects.deploy"]}]`
+	_, err = svc.UpdateSettings(ctx, settings.Update{AuthorizationRoles: &value})
+	require.NoError(t, err)
+
+	current, err := svc.GetSettings(ctx)
+	require.NoError(t, err)
+	require.Equal(t, value, current.AuthorizationRoles.Value)
+}
+
+func TestSettingsService_MigrateAuthorizationSettingsToTables(t *testing.T) {
+	ctx := context.Background()
+	db := setupSettingsTestDB(t)
+	svc, err := NewSettingsService(ctx, db)
+	require.NoError(t, err)
+
+	require.NoError(t, svc.db.WithContext(ctx).Create(&models.SettingVariable{
+		Key:   "authorizationRoles",
+		Value: `[{"id":"auditor","name":"Auditor","permissions":["dashboard.read"]}]`,
+	}).Error)
+	require.NoError(t, svc.db.WithContext(ctx).Create(&models.SettingVariable{
+		Key:   "authorizationRoleGroups",
+		Value: `[{"id":"ops","name":"Operations","roles":["auditor"]}]`,
+	}).Error)
+
+	require.NoError(t, svc.MigrateAuthorizationSettingsToTables(ctx))
+
+	current, err := svc.GetSettings(ctx)
+	require.NoError(t, err)
+	require.JSONEq(t, `[{"id":"auditor","name":"Auditor","permissions":["dashboard.read"]}]`, current.AuthorizationRoles.Value)
+	require.JSONEq(t, `[{"id":"ops","name":"Operations","roles":["auditor"]}]`, current.AuthorizationRoleGroups.Value)
+
+	var roleCount int64
+	require.NoError(t, svc.db.WithContext(ctx).Model(&models.AuthorizationRole{}).Count(&roleCount).Error)
+	require.EqualValues(t, 1, roleCount)
+
+	var groupCount int64
+	require.NoError(t, svc.db.WithContext(ctx).Model(&models.AuthorizationRoleGroup{}).Count(&groupCount).Error)
+	require.EqualValues(t, 1, groupCount)
+
+	var legacyCount int64
+	require.NoError(t, svc.db.WithContext(ctx).Model(&models.SettingVariable{}).Where("key IN ?", []string{"authorizationRoles", "authorizationRoleGroups"}).Count(&legacyCount).Error)
+	require.Zero(t, legacyCount)
 }
 
 func TestSettingsService_PruneUnknownSettings_RemovesStaleKeys(t *testing.T) {

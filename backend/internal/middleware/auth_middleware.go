@@ -34,15 +34,17 @@ type ApiKeyValidator interface {
 type AuthMiddleware struct {
 	authService     *services.AuthService
 	apiKeyValidator ApiKeyValidator
+	settingsService *services.SettingsService
 	cfg             *config.Config
 	options         AuthOptions
 }
 
-func NewAuthMiddleware(authService *services.AuthService, cfg *config.Config) *AuthMiddleware {
+func NewAuthMiddleware(authService *services.AuthService, settingsService *services.SettingsService, cfg *config.Config) *AuthMiddleware {
 	return &AuthMiddleware{
-		authService: authService,
-		cfg:         cfg,
-		options:     AuthOptions{},
+		authService:     authService,
+		settingsService: settingsService,
+		cfg:             cfg,
+		options:         AuthOptions{},
 	}
 }
 
@@ -112,7 +114,7 @@ func (m *AuthMiddleware) managerAuth(ctx context.Context, c *gin.Context) {
 	if apiKey := c.GetHeader(headerApiKey); apiKey != "" && m.apiKeyValidator != nil {
 		user, err := m.apiKeyValidator.ValidateApiKey(ctx, apiKey)
 		if err == nil && user != nil {
-			access := authorization.ResolveAccess(user)
+			access := m.resolveAccess(user)
 			isAdmin := authorization.HasPermission(access.Permissions, authorization.PermissionAdminAccess)
 			if m.options.AdminRequired && !isAdmin {
 				c.JSON(http.StatusForbidden, models.APIError{
@@ -178,7 +180,7 @@ func (m *AuthMiddleware) managerAuth(ctx context.Context, c *gin.Context) {
 		return
 	}
 
-	access := authorization.ResolveAccess(user)
+	access := m.resolveAccess(user)
 	isAdmin := authorization.HasPermission(access.Permissions, authorization.PermissionAdminAccess)
 	if m.options.AdminRequired && !isAdmin {
 		c.JSON(http.StatusForbidden, models.APIError{
@@ -206,12 +208,20 @@ func agentSudo(c *gin.Context) {
 	agentUser := &models.User{
 		BaseModel: models.BaseModel{ID: "agent"},
 		Email:     &email,
-		Roles:     []string{"admin"},
+		Roles:     []string{authorization.RoleSuperAdmin},
 	}
 	c.Set("userID", agentUser.ID)
 	c.Set("currentUser", agentUser)
 	c.Set("userIsAdmin", true)
 	c.Next()
+}
+
+func (m *AuthMiddleware) resolveAccess(user *models.User) authorization.ResolvedAccess {
+	if m.settingsService == nil {
+		return authorization.ResolveAccess(user)
+	}
+
+	return authorization.ResolveAccessWithSettings(user, m.settingsService.GetSettingsConfig())
 }
 
 func extractBearerOrCookieToken(c *gin.Context) string {

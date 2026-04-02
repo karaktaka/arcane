@@ -1,5 +1,5 @@
 import type { TemplateRegistryConfig } from './template.type';
-import type { RoleGroup } from './authorization.type';
+import type { AuthorizationRole, RoleGroup } from './authorization.type';
 
 export type ApplicationTheme = 'default' | 'graphite' | 'ocean' | 'amber' | 'github' | 'nord' | 'everforest' | 'rosepine';
 
@@ -90,6 +90,7 @@ export type Settings = {
 
 	registryCredentials: RegistryCredential[];
 	templateRegistries: TemplateRegistryConfig[];
+	authorizationRoles: AuthorizationRole[];
 	authorizationRoleGroups: RoleGroup[];
 };
 

@@ -148,6 +148,7 @@ type Services struct {
 	Version           *services.VersionService
 	Environment       *services.EnvironmentService
 	Settings          *services.SettingsService
+	Authorization     *services.AuthorizationService
 	JobSchedule       *services.JobService
 	SettingsSearch    *services.SettingsSearchService
 	ContainerRegistry *services.ContainerRegistryService
@@ -218,7 +219,7 @@ func SetupAPI(router *gin.Engine, apiGroup *gin.RouterGroup, cfg *config.Config,
 	api := humagin.NewWithGroup(router, apiGroup, humaConfig)
 
 	// Add authentication middleware
-	api.UseMiddleware(middleware.NewAuthBridge(api, svc.Auth, svc.ApiKey, cfg))
+	api.UseMiddleware(middleware.NewAuthBridge(api, svc.Auth, svc.ApiKey, svc.Settings, cfg))
 
 	// Register all Huma handlers
 	registerHandlers(api, svc)
@@ -312,6 +313,7 @@ func registerHandlers(api huma.API, svc *Services) {
 	var versionSvc *services.VersionService
 	var environmentSvc *services.EnvironmentService
 	var settingsSvc *services.SettingsService
+	var authorizationSvc *services.AuthorizationService
 	var jobScheduleSvc *services.JobService
 	var settingsSearchSvc *services.SettingsSearchService
 	var containerRegistrySvc *services.ContainerRegistryService
@@ -350,6 +352,7 @@ func registerHandlers(api huma.API, svc *Services) {
 		versionSvc = svc.Version
 		environmentSvc = svc.Environment
 		settingsSvc = svc.Settings
+		authorizationSvc = svc.Authorization
 		jobScheduleSvc = svc.JobSchedule
 		settingsSearchSvc = svc.SettingsSearch
 		containerRegistrySvc = svc.ContainerRegistry
@@ -393,6 +396,7 @@ func registerHandlers(api huma.API, svc *Services) {
 	handlers.RegisterBuildWorkspaces(api, buildWorkspaceSvc)
 	handlers.RegisterImageUpdates(api, imageUpdateSvc)
 	handlers.RegisterSettings(api, settingsSvc, settingsSearchSvc, environmentSvc, cfg)
+	handlers.RegisterRBAC(api, authorizationSvc)
 	handlers.RegisterJobSchedules(api, jobScheduleSvc, environmentSvc)
 	handlers.RegisterVolumes(api, dockerSvc, volumeSvc)
 	handlers.RegisterContainers(api, containerSvc, dockerSvc, settingsSvc)

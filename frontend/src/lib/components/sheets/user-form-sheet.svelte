@@ -4,7 +4,7 @@
 	import StatusBadge from '$lib/components/badges/status-badge.svelte';
 	import FormInput from '$lib/components/form/form-input.svelte';
 	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
-	import type { RoleGroup } from '$lib/types/authorization.type';
+	import type { AuthorizationRole, RoleGroup } from '$lib/types/authorization.type';
 	import type { User } from '$lib/types/user.type';
 	import { z } from 'zod/v4';
 	import { createForm, preventDefault } from '$lib/utils/form.utils';
@@ -15,13 +15,14 @@
 		getEditableUserRoles,
 		getRoleBadgeVariant,
 		getRoleLabel,
-		ROLE_OPTIONS,
+		getRoleOptionsWithAssigned,
 		normalizeRoles
 	} from '$lib/utils/roles.util';
 
 	type UserFormProps = {
 		open: boolean;
 		userToEdit: User | null;
+		customRoles?: AuthorizationRole[];
 		roleGroups?: RoleGroup[];
 		onSubmit: (data: { user: Partial<User> & { password?: string }; isEditMode: boolean; userId?: string }) => void;
 		isLoading: boolean;
@@ -31,6 +32,7 @@
 	let {
 		open = $bindable(false),
 		userToEdit = $bindable(),
+		customRoles = [],
 		roleGroups = [],
 		onSubmit,
 		isLoading,
@@ -51,7 +53,7 @@
 			.string()
 			.trim()
 			.refine((value) => value === '' || isValidUserEmail(value), m.common_invalid_email()),
-		roles: z.array(z.string()).min(1, 'Select at least one role')
+		roles: z.array(z.string()).min(1, m.rbac_select_at_least_one_role())
 	});
 
 	let formData = $derived({
@@ -64,6 +66,7 @@
 
 	let { inputs, ...form } = $derived(createForm<typeof formSchema>(formSchema, formData));
 	let availableRoleGroups = $derived(getAllRoleGroups(roleGroups));
+	let roleOptions = $derived(getRoleOptionsWithAssigned(customRoles, $inputs.roles.value));
 
 	function handleSubmit() {
 		const data = form.validate();
@@ -183,27 +186,32 @@
 
 			<div class="space-y-3">
 				<div>
-					<div class="text-sm font-medium">Role groups</div>
-					<div class="text-muted-foreground text-xs">Apply a saved role bundle, then fine-tune individual roles below.</div>
+					<div class="text-sm font-medium">{m.rbac_user_bundles_title()}</div>
+					<div class="text-muted-foreground text-xs">{m.rbac_user_bundles_description()}</div>
 				</div>
 
 				<div class="grid gap-2">
-					{#each availableRoleGroups as group}
+					{#each availableRoleGroups as group (group.id)}
 						<div class="border-border bg-card flex flex-col gap-3 rounded-xl border p-3">
 							<div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
 								<div class="min-w-0">
 									<div class="text-sm font-medium">{group.name}</div>
 									<p class="text-muted-foreground text-xs">
-										{group.description || 'Reusable role bundle'}
+										{group.description || m.rbac_user_bundle_fallback_description()}
 									</p>
 								</div>
 								<ArcaneButton action="base" tone="outline" type="button" class="shrink-0" onclick={() => applyRoleGroup(group)}>
-									Apply group
+									{m.rbac_apply_bundle()}
 								</ArcaneButton>
 							</div>
 							<div class="flex flex-wrap gap-2">
-								{#each group.roles as role}
-									<StatusBadge text={getRoleLabel(role)} variant={getRoleBadgeVariant(role)} size="sm" minWidth="none" />
+								{#each group.roles as role (role)}
+									<StatusBadge
+										text={getRoleLabel(role, customRoles)}
+										variant={getRoleBadgeVariant(role)}
+										size="sm"
+										minWidth="none"
+									/>
 								{/each}
 							</div>
 						</div>
@@ -213,12 +221,12 @@
 
 			<div class="space-y-3">
 				<div>
-					<div class="text-sm font-medium">Roles</div>
-					<div class="text-muted-foreground text-xs">Assign built-in roles to define this user's access permissions.</div>
+					<div class="text-sm font-medium">{m.rbac_roles_title()}</div>
+					<div class="text-muted-foreground text-xs">{m.rbac_user_roles_description()}</div>
 				</div>
 
 				<div class="grid gap-3 md:grid-cols-2">
-					{#each ROLE_OPTIONS as role}
+					{#each roleOptions as role (role.value)}
 						<label class="border-border bg-card flex cursor-pointer items-start gap-3 rounded-xl border p-3">
 							<Checkbox
 								checked={$inputs.roles.value.includes(role.value)}

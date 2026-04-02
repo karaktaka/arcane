@@ -17,6 +17,7 @@ type Services struct {
 	Project           *services.ProjectService
 	Environment       *services.EnvironmentService
 	Settings          *services.SettingsService
+	Authorization     *services.AuthorizationService
 	KV                *services.KVService
 	JobSchedule       *services.JobService
 	SettingsSearch    *services.SettingsSearchService
@@ -58,6 +59,7 @@ func initializeServices(ctx context.Context, db *database.DB, cfg *config.Config
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to settings service: %w", err)
 	}
+	svcs.Authorization = services.NewAuthorizationService(db, svcs.Settings)
 	svcs.KV = services.NewKVService(db)
 	svcs.JobSchedule = services.NewJobService(db, svcs.Settings, cfg)
 	svcs.SettingsSearch = services.NewSettingsSearchService()
@@ -66,7 +68,7 @@ func initializeServices(ctx context.Context, db *database.DB, cfg *config.Config
 	svcs.Font = services.NewFontService(resources.FS)
 	dockerClient := services.NewDockerClientService(db, cfg, svcs.Settings)
 	svcs.Docker = dockerClient
-	svcs.User = services.NewUserService(db)
+	svcs.User = services.NewUserService(db, svcs.Settings)
 	svcs.ApiKey = services.NewApiKeyService(db, svcs.User)
 	svcs.ContainerRegistry = services.NewContainerRegistryService(db, func(ctx context.Context) (services.RegistryDaemonClient, error) {
 		return dockerClient.GetClient(ctx)

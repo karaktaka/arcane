@@ -99,7 +99,7 @@ func setupRouter(ctx context.Context, cfg *config.Config, appServices *Services)
 		Filters: []sloggin.Filter{shouldLogRequest},
 	}))
 
-	authMiddleware := middleware.NewAuthMiddleware(appServices.Auth, cfg).WithApiKeyValidator(appServices.ApiKey)
+	authMiddleware := middleware.NewAuthMiddleware(appServices.Auth, appServices.Settings, cfg).WithApiKeyValidator(appServices.ApiKey)
 	corsMiddleware := middleware.NewCORSMiddleware(cfg).Add()
 	router.Use(corsMiddleware)
 
@@ -133,6 +133,7 @@ func setupRouter(ctx context.Context, cfg *config.Config, appServices *Services)
 		Version:           appServices.Version,
 		Environment:       appServices.Environment,
 		Settings:          appServices.Settings,
+		Authorization:     appServices.Authorization,
 		JobSchedule:       appServices.JobSchedule,
 		SettingsSearch:    appServices.SettingsSearch,
 		ContainerRegistry: appServices.ContainerRegistry,

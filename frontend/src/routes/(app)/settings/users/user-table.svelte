@@ -7,6 +7,7 @@
 	import StatusBadge from '$lib/components/badges/status-badge.svelte';
 	import { handleApiResultWithCallbacks } from '$lib/utils/api.util';
 	import { tryCatch } from '$lib/utils/try-catch';
+	import type { AuthorizationRole } from '$lib/types/authorization.type';
 	import type { Paginated, SearchPaginationSortRequest } from '$lib/types/pagination.type';
 	import type { User } from '$lib/types/user.type';
 	import type { ColumnSpec, MobileFieldVisibility, BulkAction } from '$lib/components/arcane-table';
@@ -20,12 +21,14 @@
 		users = $bindable(),
 		selectedIds = $bindable(),
 		requestOptions = $bindable(),
+		customRoles = [],
 		onUsersChanged,
 		onEditUser
 	}: {
 		users: Paginated<User>;
 		selectedIds: string[];
 		requestOptions: SearchPaginationSortRequest;
+		customRoles?: AuthorizationRole[];
 		onUsersChanged: () => Promise<void>;
 		onEditUser: (user: User) => void;
 	} = $props();
@@ -165,8 +168,8 @@
 
 {#snippet RoleCell({ item }: { item: User })}
 	<div class="flex flex-wrap gap-2">
-		{#each getDisplayRoles(item) as role}
-			<StatusBadge text={getRoleLabel(role)} variant={getRoleBadgeVariant(role)} minWidth="none" size="sm" />
+		{#each getDisplayRoles(item) as role (role)}
+			<StatusBadge text={getRoleLabel(role, customRoles)} variant={getRoleBadgeVariant(role)} minWidth="none" size="sm" />
 		{/each}
 	</div>
 {/snippet}
@@ -182,7 +185,7 @@
 				(mobileFieldVisibility.roles ?? true)
 					? (getDisplayRoles(item).map((role) => ({
 							variant: getRoleBadgeVariant(role),
-							text: getRoleLabel(role)
+							text: getRoleLabel(role, customRoles)
 						}))[0] ?? null)
 					: null
 		]}

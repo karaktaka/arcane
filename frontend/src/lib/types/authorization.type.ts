@@ -24,6 +24,15 @@ export type RoleOption = {
 	variant: RoleBadgeVariant;
 };
 
+export type AuthorizationRole = {
+	id: string;
+	name: string;
+	description?: string;
+	permissions: string[];
+	builtIn?: boolean;
+	hidden?: boolean;
+};
+
 export type RoleGroup = {
 	id: string;
 	name: string;

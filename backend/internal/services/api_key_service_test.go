@@ -37,7 +37,7 @@ func setupAPIKeyService(t *testing.T) (*ApiKeyService, *database.DB, *UserServic
 	t.Helper()
 
 	db := setupAPIKeyServiceTestDB(t)
-	userService := NewUserService(db)
+	userService := NewUserService(db, nil)
 	return NewApiKeyService(db, userService), db, userService
 }
 

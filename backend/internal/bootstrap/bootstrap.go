@@ -191,6 +191,7 @@ func initializeStartupState(appCtx context.Context, cfg *config.Config, appServi
 			return nil
 		},
 		appServices.Settings.MigrateOidcConfigToFields,
+		appServices.Settings.MigrateAuthorizationSettingsToTables,
 		appServices.Notification.MigrateDiscordWebhookUrlToFields,
 	)
 	startup.CleanupUnknownSettings(appCtx, appServices.Settings)

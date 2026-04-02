@@ -1,12 +1,13 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { ArcaneButton } from '$lib/components/arcane-button/index.js';
 	import { UsersIcon } from '$lib/icons';
 	import { toast } from 'svelte-sonner';
 	import { handleApiResultWithCallbacks } from '$lib/utils/api.util';
 	import { tryCatch } from '$lib/utils/try-catch';
-	import type { RoleGroup } from '$lib/types/authorization.type';
-	import { settingsService } from '$lib/services/settings-service';
+	import type { AuthorizationRole, RoleGroup } from '$lib/types/authorization.type';
 	import UserTable from './user-table.svelte';
-	import RoleGroupsManager from './role-groups-manager.svelte';
 	import UserFormSheet from '$lib/components/sheets/user-form-sheet.svelte';
 	import type { SearchPaginationSortRequest } from '$lib/types/pagination.type';
 	import type { User } from '$lib/types/user.type';
@@ -20,6 +21,7 @@
 	let { data } = $props();
 
 	let users = $state(untrack(() => data.users));
+	let customRoles = $state<AuthorizationRole[]>(untrack(() => data.settings.authorizationRoles ?? []));
 	let roleGroups = $state<RoleGroup[]>(untrack(() => data.settings.authorizationRoleGroups ?? []));
 	let selectedIds = $state<string[]>([]);
 	let requestOptions = $state<SearchPaginationSortRequest>(untrack(() => data.userRequestOptions));
@@ -34,8 +36,7 @@
 	let isLoading = $state({
 		creating: false,
 		editing: false,
-		refresh: false,
-		roleGroups: false
+		refresh: false
 	});
 
 	function openCreateDialog() {
@@ -109,25 +110,18 @@
 		}
 	}
 
-	async function handleRoleGroupsSave(nextGroups: RoleGroup[]) {
-		isLoading.roleGroups = true;
-
-		try {
-			const updated = await settingsService.updateSettings({
-				authorizationRoleGroups: nextGroups
-			});
-			roleGroups = updated.authorizationRoleGroups ?? nextGroups;
-			toast.success('Role groups updated.');
-		} catch (error) {
-			console.error('Failed to save role groups:', error);
-			toast.error('Failed to save role groups.');
-			throw error;
-		} finally {
-			isLoading.roleGroups = false;
-		}
+	function openRbacPage() {
+		goto(resolve('/settings/rbac'));
 	}
 
 	const actionButtons: SettingsActionButton[] = $derived.by(() => [
+		{
+			id: 'rbac',
+			action: 'base',
+			label: m.rbac_open(),
+			onclick: openRbacPage,
+			showOnMobile: true
+		},
 		{
 			id: 'create',
 			action: 'create',
@@ -141,18 +135,30 @@
 
 <SettingsPageLayout
 	title={m.users_title()}
-	description={m.users_subtitle()}
+	description={m.rbac_users_page_description()}
 	icon={UsersIcon}
 	pageType="management"
 	{actionButtons}
 >
 	{#snippet mainContent()}
-		<RoleGroupsManager {roleGroups} isLoading={isLoading.roleGroups} onSave={handleRoleGroupsSave} />
+		<div class="border-border bg-card mb-6 rounded-3xl border p-5 shadow-sm">
+			<div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+				<div class="space-y-1">
+					<h2 class="text-base font-semibold">{m.rbac_account_assignment_title()}</h2>
+					<p class="text-muted-foreground text-sm">
+						{m.rbac_account_assignment_description()}
+					</p>
+				</div>
+
+				<ArcaneButton action="base" tone="outline" onclick={openRbacPage} customLabel={m.rbac_open()} />
+			</div>
+		</div>
 
 		<UserTable
 			bind:users
 			bind:selectedIds
 			bind:requestOptions
+			{customRoles}
 			onUsersChanged={async () => {
 				users = await userService.getUsers(requestOptions);
 			}}
@@ -164,6 +170,7 @@
 		<UserFormSheet
 			bind:open={isDialogOpen.create}
 			userToEdit={null}
+			{customRoles}
 			{roleGroups}
 			onSubmit={handleUserSubmit}
 			isLoading={isLoading.creating}
@@ -172,6 +179,7 @@
 		<UserFormSheet
 			bind:open={isDialogOpen.edit}
 			{userToEdit}
+			{customRoles}
 			{roleGroups}
 			onSubmit={handleUserSubmit}
 			isLoading={isLoading.editing}

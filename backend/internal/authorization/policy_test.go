@@ -20,7 +20,7 @@ func TestResolveAccess_LegacyAdminGetsSuperAdminPermissions(t *testing.T) {
 	require.Contains(t, access.Scopes, "global")
 }
 
-func TestResolveAccess_LegacyUserGetsOperatorPermissions(t *testing.T) {
+func TestResolveAccess_LegacyUserGetsBasicUserPermissions(t *testing.T) {
 	user := &models.User{
 		BaseModel: models.BaseModel{ID: "u-2"},
 		Roles:     models.StringSlice{"user"},
@@ -28,10 +28,28 @@ func TestResolveAccess_LegacyUserGetsOperatorPermissions(t *testing.T) {
 
 	access := ResolveAccess(user)
 
-	require.Contains(t, access.EffectiveRoles, RoleOperator)
+	require.Contains(t, access.EffectiveRoles, RoleBasicUser)
 	require.Contains(t, access.Permissions, PermissionProjectsManage)
 	require.NotContains(t, access.Permissions, PermissionAdminAccess)
 	require.False(t, access.CanRequestElevation)
+}
+
+func TestResolveAccessWithSettings_CustomRolePermissions(t *testing.T) {
+	user := &models.User{
+		BaseModel: models.BaseModel{ID: "u-3"},
+		Roles:     models.StringSlice{"auditor"},
+	}
+
+	settings := &models.Settings{
+		AuthorizationRoles: models.SettingVariable{
+			Value: `[{"id":"auditor","name":"Auditor","permissions":["dashboard.read","logs.read"]}]`,
+		},
+	}
+
+	access := ResolveAccessWithSettings(user, settings)
+
+	require.Contains(t, access.EffectiveRoles, "auditor")
+	require.Equal(t, []string{PermissionDashboardRead, PermissionLogsRead}, access.Permissions)
 }
 
 func TestHasPermission_Wildcard(t *testing.T) {

@@ -431,6 +431,16 @@ type Update struct {
 	// Required: false
 	DepotToken *string `json:"depotToken,omitempty"`
 
+	// AuthorizationRoles stores the custom RBAC role catalog as JSON.
+	//
+	// Required: false
+	AuthorizationRoles *string `json:"authorizationRoles,omitempty"`
+
+	// AuthorizationRoleGroups stores reusable RBAC bundles as JSON.
+	//
+	// Required: false
+	AuthorizationRoleGroups *string `json:"authorizationRoleGroups,omitempty"`
+
 	// OledMode sets whether OLED dark mode is enabled or not.
 	//
 	// Required: false

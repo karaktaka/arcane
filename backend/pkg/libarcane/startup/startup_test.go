@@ -266,7 +266,7 @@ func TestInitializeNonAgentFeatures(t *testing.T) {
 			return nil
 		}
 
-		InitializeNonAgentFeatures(ctx, cfg, createAdminFunc, reconcileDefaultAdminAPIKeyFunc, nil, nil, nil)
+		InitializeNonAgentFeatures(ctx, cfg, createAdminFunc, reconcileDefaultAdminAPIKeyFunc, nil, nil, nil, nil)
 
 		assert.False(t, createAdminCalled)
 		assert.False(t, reconcileDefaultAdminAPIKeyCalled)
@@ -277,6 +277,7 @@ func TestInitializeNonAgentFeatures(t *testing.T) {
 		createAdminCalled := false
 		reconcileDefaultAdminAPIKeyCalled := false
 		migrateOidcCalled := false
+		migrateAuthorizationCalled := false
 		migrateDiscordCalled := false
 		autoLoginInitCalled := false
 
@@ -296,16 +297,21 @@ func TestInitializeNonAgentFeatures(t *testing.T) {
 			migrateOidcCalled = true
 			return nil
 		}
+		migrateAuthorizationFunc := func(ctx context.Context) error {
+			migrateAuthorizationCalled = true
+			return nil
+		}
 		migrateDiscordFunc := func(ctx context.Context) error {
 			migrateDiscordCalled = true
 			return nil
 		}
 
-		InitializeNonAgentFeatures(ctx, cfg, createAdminFunc, reconcileDefaultAdminAPIKeyFunc, autoLoginInitFunc, migrateOidcFunc, migrateDiscordFunc)
+		InitializeNonAgentFeatures(ctx, cfg, createAdminFunc, reconcileDefaultAdminAPIKeyFunc, autoLoginInitFunc, migrateOidcFunc, migrateAuthorizationFunc, migrateDiscordFunc)
 
 		assert.True(t, createAdminCalled)
 		assert.True(t, reconcileDefaultAdminAPIKeyCalled)
 		assert.True(t, migrateOidcCalled)
+		assert.True(t, migrateAuthorizationCalled)
 		assert.True(t, migrateDiscordCalled)
 		assert.True(t, autoLoginInitCalled)
 	})
@@ -324,11 +330,14 @@ func TestInitializeNonAgentFeatures(t *testing.T) {
 		migrateOidcFunc := func(ctx context.Context) error {
 			return errors.New("oidc migration failed")
 		}
+		migrateAuthorizationFunc := func(ctx context.Context) error {
+			return errors.New("authorization migration failed")
+		}
 		migrateDiscordFunc := func(ctx context.Context) error {
 			return errors.New("discord migration failed")
 		}
 
-		InitializeNonAgentFeatures(ctx, cfg, createAdminFunc, reconcileDefaultAdminAPIKeyFunc, autoLoginInitFunc, migrateOidcFunc, migrateDiscordFunc)
+		InitializeNonAgentFeatures(ctx, cfg, createAdminFunc, reconcileDefaultAdminAPIKeyFunc, autoLoginInitFunc, migrateOidcFunc, migrateAuthorizationFunc, migrateDiscordFunc)
 	})
 }
 

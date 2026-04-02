@@ -493,7 +493,7 @@ func TestEnvironmentService_GenerateDeploymentSnippets_ExplicitlyUsePollTranspor
 func TestEnvironmentService_EnsureSwarmNodeAgentEnvironment_CreatesHiddenChildAndReusesToken(t *testing.T) {
 	ctx := context.Background()
 	db := setupEnvironmentServiceTestDB(t)
-	userService := NewUserService(db)
+	userService := NewUserService(db, nil)
 	apiKeyService := NewApiKeyService(db, userService)
 	svc := NewEnvironmentService(db, nil, nil, nil, nil, apiKeyService)
 	user := createTestEnvironmentServiceUser(t, ctx, userService, "swarm-admin")

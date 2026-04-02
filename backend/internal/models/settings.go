@@ -153,10 +153,14 @@ type Settings struct {
 	AgentToken SettingVariable `key:"agentToken,internal,sensitive"`
 	InstanceID SettingVariable `key:"instanceId,internal"`
 
-	AuthorizationRoleGroups SettingVariable `key:"authorizationRoleGroups,local" meta:"label=Role Groups;type=textarea;keywords=roles,groups,rbac,permissions,access,users;category=users;description=Reusable role bundles for assigning access to users"`
+	AuthorizationRoles      SettingVariable `key:"authorizationRoles,local" meta:"label=RBAC Roles;type=textarea;keywords=roles,rbac,permissions,access,authorization,pim,elevation,custom roles;category=rbac;description=Custom RBAC roles with explicit permission assignments"`
+	AuthorizationRoleGroups SettingVariable `key:"authorizationRoleGroups,local" meta:"label=RBAC Bundles;type=textarea;keywords=roles,groups,rbac,permissions,access,authorization,pim,elevation;category=rbac;description=Reusable RBAC bundles for assigning consistent access patterns"`
+
+	// RBAC category (admin management page - no actual settings)
+	RbacCategoryPlaceholder SettingVariable `key:"rbacCategory,internal" meta:"label=RBAC;type=internal;keywords=rbac,roles,permissions,authorization,access,pim,elevation,bundles;category=rbac;description=Inspect built-in roles, permission coverage, and reusable access bundles" catmeta:"id=rbac;title=RBAC;icon=shield;url=/settings/rbac;description=Inspect built-in roles, permission coverage, and reusable access bundles"`
 
 	// Users category (admin management page - no actual settings)
-	UsersCategoryPlaceholder SettingVariable `key:"usersCategory,internal" meta:"label=Users;type=internal;keywords=users,accounts,management,admin,access,permissions,roles;category=users;description=Manage user accounts and permissions" catmeta:"id=users;title=Users;icon=user;url=/settings/users;description=Manage user accounts and access control"`
+	UsersCategoryPlaceholder SettingVariable `key:"usersCategory,internal" meta:"label=Users;type=internal;keywords=users,accounts,management,members,assignment,identity;category=users;description=Manage system users and assign roles or RBAC bundles" catmeta:"id=users;title=Users;icon=user;url=/settings/users;description=Manage user accounts and assign RBAC access"`
 
 	// API Keys category (admin management page - no actual settings)
 	ApiKeysCategoryPlaceholder SettingVariable `key:"apiKeysCategory,internal" meta:"label=API Keys;type=internal;keywords=api,keys,tokens,authentication,access,programmatic,integration;category=apikeys;description=Manage API keys for programmatic access" catmeta:"id=apikeys;title=API Keys;icon=apikey;url=/settings/api-keys;description=Create and manage API keys for programmatic access to Arcane"`

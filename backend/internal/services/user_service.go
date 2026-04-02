@@ -41,16 +41,18 @@ func DefaultArgon2Params() *Argon2Params {
 }
 
 type UserService struct {
-	db           *database.DB
-	argon2Params *Argon2Params
+	db              *database.DB
+	settingsService *SettingsService
+	argon2Params    *Argon2Params
 }
 
 var ErrCannotRemoveLastAdmin = errors.New("cannot remove the last admin user")
 
-func NewUserService(db *database.DB) *UserService {
+func NewUserService(db *database.DB, settingsService *SettingsService) *UserService {
 	return &UserService{
-		db:           db,
-		argon2Params: DefaultArgon2Params(),
+		db:              db,
+		settingsService: settingsService,
+		argon2Params:    DefaultArgon2Params(),
 	}
 }
 
@@ -202,7 +204,7 @@ func (s *UserService) UpdateUser(ctx context.Context, user *models.User) (*model
 			return fmt.Errorf("failed to load user: %w", err)
 		}
 
-		if userHasRoleInternal(existing.Roles, "admin") && !userHasRoleInternal(user.Roles, "admin") {
+		if s.hasAdminAccess(&existing) && !s.hasAdminAccess(user) {
 			remainingAdmins, err := s.remainingAdminCountExcludingUserInternal(tx, user.ID)
 			if err != nil {
 				return err
@@ -297,7 +299,7 @@ func (s *UserService) CreateDefaultAdmin(ctx context.Context) error {
 			Email:                  new(email),
 			DisplayName:            new(displayName),
 			PasswordHash:           hashedPassword,
-			Roles:                  models.StringSlice{"admin"},
+			Roles:                  models.StringSlice{authorization.RoleSuperAdmin},
 			RequiresPasswordChange: true,
 		}
 
@@ -327,7 +329,7 @@ func (s *UserService) DeleteUser(ctx context.Context, id string) error {
 			return fmt.Errorf("failed to load user: %w", err)
 		}
 
-		if userHasRoleInternal(existing.Roles, "admin") {
+		if s.hasAdminAccess(&existing) {
 			remainingAdmins, err := s.remainingAdminCountExcludingUserInternal(tx, id)
 			if err != nil {
 				return err
@@ -394,8 +396,9 @@ func (s *UserService) ListUsersPaginated(ctx context.Context, params pagination.
 }
 
 func (s *UserService) ToUserResponseDto(ctx context.Context, u models.User) (user.User, error) {
-	if !userHasRoleInternal(u.Roles, "admin") {
-		return toUserResponseDtoInternal(u, 0), nil
+	access := s.resolveAccess(&u)
+	if !authorization.HasPermission(access.Permissions, authorization.PermissionAdminAccess) {
+		return toUserResponseDtoInternal(u, 0, access), nil
 	}
 
 	adminCount, err := s.adminUserCountInternal(ctx)
@@ -403,7 +406,7 @@ func (s *UserService) ToUserResponseDto(ctx context.Context, u models.User) (use
 		return user.User{}, err
 	}
 
-	return toUserResponseDtoInternal(u, adminCount), nil
+	return toUserResponseDtoInternal(u, adminCount, access), nil
 }
 
 func (s *UserService) toUserResponseDtosInternal(ctx context.Context, users []models.User) ([]user.User, error) {
@@ -414,14 +417,13 @@ func (s *UserService) toUserResponseDtosInternal(ctx context.Context, users []mo
 
 	result := make([]user.User, len(users))
 	for i, u := range users {
-		result[i] = toUserResponseDtoInternal(u, adminCount)
+		result[i] = toUserResponseDtoInternal(u, adminCount, s.resolveAccess(&u))
 	}
 
 	return result, nil
 }
 
-func toUserResponseDtoInternal(u models.User, adminCount int) user.User {
-	access := authorization.ResolveAccess(&u)
+func toUserResponseDtoInternal(u models.User, adminCount int, access authorization.ResolvedAccess) user.User {
 	return user.User{
 		ID:                     u.ID,
 		Username:               u.Username,
@@ -434,7 +436,7 @@ func toUserResponseDtoInternal(u models.User, adminCount int) user.User {
 		EligibleRoles:          access.EligibleRoles,
 		ActiveElevations:       access.ActiveElevations,
 		CanRequestElevation:    access.CanRequestElevation,
-		CanDelete:              !userHasRoleInternal(u.Roles, "admin") || adminCount > 1,
+		CanDelete:              !authorization.HasPermission(access.Permissions, authorization.PermissionAdminAccess) || adminCount > 1,
 		OidcSubjectId:          u.OidcSubjectId,
 		Locale:                 u.Locale,
 		RequiresPasswordChange: u.RequiresPasswordChange,
@@ -459,12 +461,19 @@ func (s *UserService) getUserInternal(ctx context.Context, userID string, tx *go
 }
 
 func (s *UserService) remainingAdminCountExcludingUserInternal(tx *gorm.DB, excludedUserID string) (int, error) {
-	var count int64
-	if err := s.adminUsersScopeInternal(tx.Model(&models.User{}).Where("id <> ?", excludedUserID)).Count(&count).Error; err != nil {
+	var users []models.User
+	if err := tx.Select("id", "roles").Where("id <> ?", excludedUserID).Find(&users).Error; err != nil {
 		return 0, fmt.Errorf("failed to count remaining admin users: %w", err)
 	}
 
-	return int(count), nil
+	count := 0
+	for _, candidate := range users {
+		if authorization.HasPermission(s.resolveAccess(&candidate).Permissions, authorization.PermissionAdminAccess) {
+			count++
+		}
+	}
+
+	return count, nil
 }
 
 func userHasRoleInternal(roles models.StringSlice, role string) bool {
@@ -478,28 +487,29 @@ func userHasRoleInternal(roles models.StringSlice, role string) bool {
 }
 
 func (s *UserService) adminUserCountInternal(ctx context.Context) (int, error) {
-	var count int64
-	if err := s.adminUsersScopeInternal(s.db.WithContext(ctx).Model(&models.User{})).Count(&count).Error; err != nil {
+	var users []models.User
+	if err := s.db.WithContext(ctx).Select("id", "roles").Find(&users).Error; err != nil {
 		return 0, fmt.Errorf("failed to count admin users: %w", err)
 	}
 
-	return int(count), nil
+	count := 0
+	for _, candidate := range users {
+		if authorization.HasPermission(s.resolveAccess(&candidate).Permissions, authorization.PermissionAdminAccess) {
+			count++
+		}
+	}
+
+	return count, nil
 }
 
-func (s *UserService) adminUsersScopeInternal(query *gorm.DB) *gorm.DB {
-	switch s.db.Name() {
-	case "sqlite":
-		return query.Where(
-			"EXISTS (SELECT 1 FROM json_each(users.roles) WHERE lower(json_each.value) = ?)",
-			"admin",
-		)
-	case "postgres":
-		return query.Where(
-			"EXISTS (SELECT 1 FROM jsonb_array_elements_text(users.roles::jsonb) AS role WHERE lower(role) = ?)",
-			"admin",
-		)
-	default:
-		slog.Warn("Using LIKE-based admin role query fallback for unsupported database dialect", "dialect", s.db.Name())
-		return query.Where("LOWER(roles) LIKE ?", `%\"admin\"%`)
+func (s *UserService) resolveAccess(user *models.User) authorization.ResolvedAccess {
+	if s.settingsService == nil {
+		return authorization.ResolveAccess(user)
 	}
+
+	return authorization.ResolveAccessWithSettings(user, s.settingsService.GetSettingsConfig())
+}
+
+func (s *UserService) hasAdminAccess(user *models.User) bool {
+	return authorization.HasPermission(s.resolveAccess(user).Permissions, authorization.PermissionAdminAccess)
 }

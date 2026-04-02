@@ -165,6 +165,7 @@ func (s *SettingsService) getDefaultSettings() *models.Settings {
 		GitSyncMaxTotalSizeMb:      models.SettingVariable{Value: "50"},
 		GitSyncMaxBinarySizeMb:     models.SettingVariable{Value: "10"},
 		EnvironmentHealthInterval:  models.SettingVariable{Value: "0 */2 * * * *"},
+		AuthorizationRoles:         models.SettingVariable{Value: "[]"},
 		AuthorizationRoleGroups:    models.SettingVariable{Value: "[]"},
 
 		DockerAPITimeout:       models.SettingVariable{Value: "30"},
@@ -211,6 +212,10 @@ func (s *SettingsService) loadDatabaseSettingsInternal(ctx context.Context, db *
 
 	// Apply environment variable overrides for fields tagged with "envOverride"
 	s.applyEnvOverrides(ctx, dest)
+
+	if err := s.loadAuthorizationStorageInternal(ctx, db, dest); err != nil {
+		return nil, err
+	}
 
 	return dest, nil
 }
@@ -274,6 +279,10 @@ func (s *SettingsService) loadDatabaseConfigFromEnv(ctx context.Context, db *dat
 		}
 	}
 	slog.DebugContext(ctx, "loadDatabaseConfigFromEnv: completed env load", "loadedFields", count)
+
+	if err := s.loadAuthorizationStorageInternal(ctx, db, dest); err != nil {
+		return nil, err
+	}
 
 	return dest, nil
 }
@@ -457,6 +466,10 @@ func (s *SettingsService) UpdateSetting(ctx context.Context, key, value string) 
 
 func (s *SettingsService) updateSettingValueNoRefreshInternal(ctx context.Context, key, value string) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if isAuthorizationStorageKey(key) {
+			return s.persistAuthorizationSettingInternal(tx, key, value)
+		}
+
 		settingVar := &models.SettingVariable{
 			Key:   key,
 			Value: value,
@@ -623,6 +636,13 @@ func extractUpdateValue(field reflect.StructField, fieldValue reflect.Value) (st
 func (s *SettingsService) persistSettings(ctx context.Context, values []models.SettingVariable) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, setting := range values {
+			if isAuthorizationStorageKey(setting.Key) {
+				if err := s.persistAuthorizationSettingInternal(tx, setting.Key, setting.Value); err != nil {
+					return fmt.Errorf("failed to update setting %s: %w", setting.Key, err)
+				}
+				continue
+			}
+
 			if err := tx.Save(&setting).Error; err != nil {
 				return fmt.Errorf("failed to update setting %s: %w", setting.Key, err)
 			}
@@ -694,6 +714,10 @@ func (s *SettingsService) EnsureDefaultSettings(ctx context.Context) error {
 
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, defaultSetting := range defaultSettingVars {
+			if isAuthorizationStorageKey(defaultSetting.Key) {
+				continue
+			}
+
 			var existing models.SettingVariable
 			err := tx.Where("key = ?", defaultSetting.Key).First(&existing).Error
 
@@ -726,6 +750,9 @@ func (s *SettingsService) PruneUnknownSettings(ctx context.Context) error {
 
 	keys := make([]string, 0, len(allowedKeys))
 	for key := range allowedKeys {
+		if isAuthorizationStorageKey(key) {
+			continue
+		}
 		keys = append(keys, key)
 	}
 
@@ -798,6 +825,10 @@ func (s *SettingsService) processEnvField(ctx context.Context, tx *gorm.DB, fiel
 
 func (s *SettingsService) shouldProcessField(key, attrs string, isEnvOnlyMode bool) bool {
 	if key == "" || strings.Contains(attrs, "internal") {
+		return false
+	}
+
+	if isAuthorizationStorageKey(key) {
 		return false
 	}
 

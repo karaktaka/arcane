@@ -90,6 +90,7 @@ func InitializeNonAgentFeatures(
 	reconcileDefaultAdminAPIKeyFunc func(context.Context) error,
 	autoLoginInitFunc func(context.Context) error,
 	migrateOidcFunc func(context.Context) error,
+	migrateAuthorizationFunc func(context.Context) error,
 	migrateDiscordFunc func(context.Context) error,
 ) {
 	if cfg.AgentMode {
@@ -114,6 +115,12 @@ func InitializeNonAgentFeatures(
 	if migrateOidcFunc != nil {
 		if err := migrateOidcFunc(ctx); err != nil {
 			slog.WarnContext(ctx, "Failed to migrate OIDC config to individual fields", "error", err.Error())
+		}
+	}
+
+	if migrateAuthorizationFunc != nil {
+		if err := migrateAuthorizationFunc(ctx); err != nil {
+			slog.WarnContext(ctx, "Failed to migrate RBAC settings into authorization tables", "error", err.Error())
 		}
 	}
 

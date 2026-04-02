@@ -157,13 +157,13 @@ func createAgentSudoUser() *models.User {
 	return &models.User{
 		BaseModel: models.BaseModel{ID: "agent"},
 		Email:     new(email),
-		Roles:     []string{"admin"},
+		Roles:     []string{authorization.RoleSuperAdmin},
 	}
 }
 
 // NewAuthBridge creates a Huma middleware that validates JWT tokens and
 // enforces security requirements defined on operations.
-func NewAuthBridge(api huma.API, authService *services.AuthService, apiKeyService *services.ApiKeyService, cfg *config.Config) func(ctx huma.Context, next func(huma.Context)) {
+func NewAuthBridge(api huma.API, authService *services.AuthService, apiKeyService *services.ApiKeyService, settingsService *services.SettingsService, cfg *config.Config) func(ctx huma.Context, next func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		if authService == nil {
 			next(ctx)
@@ -173,7 +173,7 @@ func NewAuthBridge(api huma.API, authService *services.AuthService, apiKeyServic
 		// Check agent authentication first (if in agent mode)
 		if cfg != nil && cfg.AgentMode {
 			if user, ok := tryAgentAuth(ctx, cfg); ok {
-				newCtx := setUserInContext(ctx.Context(), user)
+				newCtx := setUserInContext(ctx.Context(), user, settingsService)
 				ctx = huma.WithContext(ctx, newCtx)
 				next(ctx)
 				return
@@ -190,7 +190,7 @@ func NewAuthBridge(api huma.API, authService *services.AuthService, apiKeyServic
 		// If validation fails, do NOT fall back to Bearer auth.
 		if reqs.apiKeyAuth && ctx.Header(headerApiKey) != "" {
 			if user, ok := tryApiKeyAuth(ctx, apiKeyService); ok {
-				newCtx := setUserInContext(ctx.Context(), user)
+				newCtx := setUserInContext(ctx.Context(), user, settingsService)
 				ctx = huma.WithContext(ctx, newCtx)
 				next(ctx)
 				return
@@ -202,7 +202,7 @@ func NewAuthBridge(api huma.API, authService *services.AuthService, apiKeyServic
 
 		if reqs.bearerAuth {
 			if user, ok := tryBearerAuth(ctx, authService); ok {
-				newCtx := setUserInContext(ctx.Context(), user)
+				newCtx := setUserInContext(ctx.Context(), user, settingsService)
 				ctx = huma.WithContext(ctx, newCtx)
 				next(ctx)
 				return
@@ -247,8 +247,11 @@ func extractTokenFromCookieHeader(cookieHeader string) string {
 }
 
 // setUserInContext adds the authenticated user to the context.
-func setUserInContext(ctx context.Context, user *models.User) context.Context {
+func setUserInContext(ctx context.Context, user *models.User, settingsService *services.SettingsService) context.Context {
 	access := authorization.ResolveAccess(user)
+	if settingsService != nil {
+		access = authorization.ResolveAccessWithSettings(user, settingsService.GetSettingsConfig())
+	}
 	ctx = context.WithValue(ctx, ContextKeyUserID, user.ID)
 	ctx = context.WithValue(ctx, ContextKeyCurrentUser, user)
 	ctx = context.WithValue(ctx, ContextKeyUserIsAdmin, authorization.HasPermission(access.Permissions, authorization.PermissionAdminAccess))

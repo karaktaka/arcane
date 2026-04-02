@@ -24,6 +24,10 @@ export const queryKeys = {
 		global: () => ['settings', 'global'] as const,
 		byEnvironment: (environmentId: string) => ['settings', environmentId] as const
 	},
+	rbac: {
+		all: ['rbac'] as const,
+		overview: () => ['rbac', 'overview'] as const
+	},
 	users: {
 		all: ['users'] as const,
 		list: (options: SearchPaginationSortRequest) => ['users', stableSerialize(options)] as const

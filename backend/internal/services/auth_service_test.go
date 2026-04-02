@@ -71,7 +71,7 @@ func makeAccessToken(t *testing.T, secret []byte, subject string, id string, use
 
 func TestVerifyToken_ValidClaims(t *testing.T) {
 	db := setupAuthServiceTestDB(t)
-	userSvc := NewUserService(db)
+	userSvc := NewUserService(db, nil)
 	s := newTestAuthService("")
 	s.userService = userSvc
 
@@ -114,7 +114,7 @@ func TestVerifyToken_ValidClaims(t *testing.T) {
 
 func TestVerifyToken_Expired(t *testing.T) {
 	db := setupAuthServiceTestDB(t)
-	userSvc := NewUserService(db)
+	userSvc := NewUserService(db, nil)
 	s := newTestAuthService("")
 	s.userService = userSvc
 
@@ -297,7 +297,7 @@ func TestFindOrCreateOidcUser_MergeEnabled_EmailNotVerified_NoExistingUser_Creat
 	require.NoError(t, settingsSvc.EnsureDefaultSettings(ctx))
 	require.NoError(t, settingsSvc.SetBoolSetting(ctx, "oidcMergeAccounts", true))
 
-	userSvc := NewUserService(db)
+	userSvc := NewUserService(db, nil)
 	authSvc := newTestAuthService("")
 	authSvc.userService = userSvc
 	authSvc.settingsService = settingsSvc
@@ -333,7 +333,7 @@ func TestFindOrCreateOidcUser_MergeEnabled_EmailNotVerified_WithExistingUser_Ret
 	require.NoError(t, settingsSvc.EnsureDefaultSettings(ctx))
 	require.NoError(t, settingsSvc.SetBoolSetting(ctx, "oidcMergeAccounts", true))
 
-	userSvc := NewUserService(db)
+	userSvc := NewUserService(db, nil)
 	// Seed an existing local user with matching email
 	email := "existing@example.com"
 	existing := &models.User{
@@ -376,7 +376,7 @@ func TestFindOrCreateOidcUser_MergeEnabled_EmailVerificationMissing_WithExisting
 	require.NoError(t, settingsSvc.EnsureDefaultSettings(ctx))
 	require.NoError(t, settingsSvc.SetBoolSetting(ctx, "oidcMergeAccounts", true))
 
-	userSvc := NewUserService(db)
+	userSvc := NewUserService(db, nil)
 	// Seed an existing local user with matching email
 	email := "existing@example.com"
 	existing := &models.User{

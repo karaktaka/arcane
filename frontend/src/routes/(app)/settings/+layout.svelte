@@ -132,6 +132,10 @@
 	});
 
 	let pageTitle = $derived(() => {
+		if (currentPath.startsWith('/settings/rbac')) {
+			return m.rbac_title();
+		}
+
 		switch (currentPageName) {
 			case 'jobs':
 				return m.jobs_title();
@@ -143,6 +147,8 @@
 				return m.security_title();
 			case 'users':
 				return m.users_title();
+			case 'rbac':
+				return m.rbac_title();
 			case 'navigation':
 				return m.navigation_title();
 			case 'notifications':

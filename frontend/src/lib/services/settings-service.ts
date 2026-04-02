@@ -116,7 +116,12 @@ export default class SettingsService extends BaseAPIService {
 	}
 
 	private parseValue(key: string, value: string) {
-		if (key === 'registryCredentials' || key === 'templateRegistries' || key === 'authorizationRoleGroups') {
+		if (
+			key === 'registryCredentials' ||
+			key === 'templateRegistries' ||
+			key === 'authorizationRoles' ||
+			key === 'authorizationRoleGroups'
+		) {
 			try {
 				return JSON.parse(value);
 			} catch {

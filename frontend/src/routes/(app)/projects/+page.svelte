@@ -40,11 +40,11 @@
 	}));
 
 	const checkUpdatesMutation = createMutation(() => ({
-		mutationKey: ['projects', 'check-updates', envId],
-		mutationFn: () => imageService.runAutoUpdate(),
+		mutationKey: queryKeys.projects.checkUpdates(envId),
+		mutationFn: () => imageService.checkAllImages(),
 		onSuccess: async () => {
-			toast.success(m.compose_update_success());
-			await projectsQuery.refetch();
+			toast.success(m.images_update_check_completed());
+			await Promise.all([projectsQuery.refetch(), projectStatusCountsQuery.refetch()]);
 		},
 		onError: () => {
 			toast.error(m.containers_check_updates_failed());

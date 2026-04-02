@@ -23,9 +23,10 @@ import (
 )
 
 var (
-	limitFlag  int
-	forceFlag  bool
-	jsonOutput bool
+	limitFlag             int
+	projectsUpdatesFilter string
+	forceFlag             bool
+	jsonOutput            bool
 
 	createName    string
 	createFile    string
@@ -51,54 +52,122 @@ var listCmd = &cobra.Command{
 	Short:        "List projects",
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := client.NewFromConfig()
+		return runProjectsList(cmd, false)
+	},
+}
+
+var updatesCmd = &cobra.Command{
+	Use:          "updates",
+	Short:        "List projects with available updates",
+	SilenceUsage: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return runProjectsList(cmd, true)
+	},
+}
+
+func runProjectsList(cmd *cobra.Command, forceHasUpdateFilter bool) error {
+	c, err := client.NewFromConfig()
+	if err != nil {
+		return err
+	}
+
+	path := buildProjectsListPath(cmd, c, forceHasUpdateFilter)
+	resp, err := c.Get(cmd.Context(), path)
+	if err != nil {
+		return fmt.Errorf("failed to list projects: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	var result base.Paginated[project.Details]
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	if jsonOutput {
+		resultBytes, err := json.MarshalIndent(result, "", "  ")
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to marshal JSON: %w", err)
 		}
+		fmt.Println(string(resultBytes))
+		return nil
+	}
 
-		path := types.Endpoints.Projects(c.EnvID())
-		effectiveLimit := cmdutil.EffectiveLimit(cmd, "projects", "limit", limitFlag, 20)
-		if effectiveLimit > 0 {
-			path = fmt.Sprintf("%s?limit=%d", path, effectiveLimit)
-		}
-
-		resp, err := c.Get(cmd.Context(), path)
-		if err != nil {
-			return fmt.Errorf("failed to list projects: %w", err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-
-		var result base.Paginated[project.Details]
-		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-			return fmt.Errorf("failed to parse response: %w", err)
-		}
-
-		if jsonOutput {
-			resultBytes, err := json.MarshalIndent(result, "", "  ")
-			if err != nil {
-				return fmt.Errorf("failed to marshal JSON: %w", err)
-			}
-			fmt.Println(string(resultBytes))
-			return nil
-		}
-
-		headers := []string{"ID", "NAME", "STATUS", "SERVICES", "RUNNING", "CREATED"}
+	effectiveUpdatesFilter := strings.TrimSpace(projectsUpdatesFilter)
+	if forceHasUpdateFilter {
+		effectiveUpdatesFilter = "has_update"
+	}
+	if effectiveUpdatesFilter != "" {
+		output.Header("Project Updates")
+		headers := []string{"ID", "NAME", "STATUS", "UPDATES", "IMAGES", "UPDATED"}
 		rows := make([][]string, len(result.Data))
 		for i, proj := range result.Data {
+			imageCount := 0
+			updatedCount := 0
+			if proj.UpdateInfo != nil {
+				imageCount = proj.UpdateInfo.ImageCount
+				updatedCount = proj.UpdateInfo.ImagesWithUpdates
+			}
 			rows[i] = []string{
 				proj.ID,
 				proj.Name,
 				proj.Status,
-				fmt.Sprintf("%d", proj.ServiceCount),
-				fmt.Sprintf("%d", proj.RunningCount),
-				proj.CreatedAt,
+				projectUpdateStatus(proj),
+				fmt.Sprintf("%d", imageCount),
+				fmt.Sprintf("%d", updatedCount),
 			}
 		}
-
 		output.Table(headers, rows)
 		fmt.Printf("\nTotal: %d projects\n", result.Pagination.TotalItems)
 		return nil
-	},
+	}
+
+	headers := []string{"ID", "NAME", "STATUS", "SERVICES", "RUNNING", "CREATED"}
+	rows := make([][]string, len(result.Data))
+	for i, proj := range result.Data {
+		rows[i] = []string{
+			proj.ID,
+			proj.Name,
+			proj.Status,
+			fmt.Sprintf("%d", proj.ServiceCount),
+			fmt.Sprintf("%d", proj.RunningCount),
+			proj.CreatedAt,
+		}
+	}
+
+	output.Table(headers, rows)
+	fmt.Printf("\nTotal: %d projects\n", result.Pagination.TotalItems)
+	return nil
+}
+
+func buildProjectsListPath(cmd *cobra.Command, c *client.Client, forceHasUpdateFilter bool) string {
+	path := types.Endpoints.Projects(c.EnvID())
+	values := url.Values{}
+
+	effectiveLimit := cmdutil.EffectiveLimit(cmd, "projects", "limit", limitFlag, 20)
+	if effectiveLimit > 0 {
+		values.Set("limit", fmt.Sprintf("%d", effectiveLimit))
+	}
+
+	updatesFilter := strings.TrimSpace(projectsUpdatesFilter)
+	if forceHasUpdateFilter {
+		updatesFilter = "has_update"
+	}
+	if updatesFilter != "" {
+		values.Set("updates", updatesFilter)
+	}
+
+	if encoded := values.Encode(); encoded != "" {
+		path = fmt.Sprintf("%s?%s", path, encoded)
+	}
+
+	return path
+}
+
+func projectUpdateStatus(item project.Details) string {
+	if item.UpdateInfo == nil || strings.TrimSpace(item.UpdateInfo.Status) == "" {
+		return "unknown"
+	}
+	return item.UpdateInfo.Status
 }
 
 var destroyCmd = &cobra.Command{
@@ -578,6 +647,7 @@ var countsCmd = &cobra.Command{
 
 func init() {
 	ProjectsCmd.AddCommand(listCmd)
+	ProjectsCmd.AddCommand(updatesCmd)
 	ProjectsCmd.AddCommand(getCmd)
 	ProjectsCmd.AddCommand(upCmd)
 	ProjectsCmd.AddCommand(downCmd)
@@ -592,7 +662,10 @@ func init() {
 
 	// List command flags
 	listCmd.Flags().IntVarP(&limitFlag, "limit", "n", 20, "Number of projects to show")
+	listCmd.Flags().StringVar(&projectsUpdatesFilter, "updates", "", "Filter by update status (has_update, up_to_date, error, unknown)")
 	listCmd.Flags().BoolVar(&jsonOutput, "json", false, "Output in JSON format")
+	updatesCmd.Flags().IntVarP(&limitFlag, "limit", "n", 20, "Number of projects to show")
+	updatesCmd.Flags().BoolVar(&jsonOutput, "json", false, "Output in JSON format")
 
 	// Get command flags
 	getCmd.Flags().BoolVar(&jsonOutput, "json", false, "Output in JSON format")

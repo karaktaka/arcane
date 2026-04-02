@@ -669,7 +669,213 @@ func (s *ProjectService) GetProjectDetails(ctx context.Context, projectID string
 		resp.RuntimeServices = runtimeServices
 	}
 
+	s.enrichProjectUpdateInfoInternal(ctx, &resp)
+
 	return resp, nil
+}
+
+func (s *ProjectService) enrichProjectUpdateInfoInternal(ctx context.Context, resp *project.Details) {
+	if resp == nil {
+		return
+	}
+
+	imageRefs := buildProjectImageRefsFromComposeConfigsInternal(resp.Services)
+	if len(imageRefs) == 0 {
+		imageRefs = buildProjectImageRefsFromRuntimeServicesInternal(resp.RuntimeServices)
+	}
+
+	var updateInfoByRef map[string]*imagetypes.UpdateInfo
+	if len(imageRefs) > 0 && s.imageService != nil {
+		lookupResult, err := s.imageService.GetUpdateInfoByImageRefs(ctx, imageRefs)
+		if err != nil {
+			slog.WarnContext(ctx, "failed to fetch project update info", "projectID", resp.ID, "projectName", resp.Name, "error", err)
+		} else {
+			updateInfoByRef = lookupResult
+		}
+	}
+
+	resp.UpdateInfo = buildProjectUpdateInfoSummaryInternal(imageRefs, updateInfoByRef)
+}
+
+func (s *ProjectService) enrichProjectsWithUpdateInfoInternal(
+	ctx context.Context,
+	projectsList []models.Project,
+	details []project.Details,
+) {
+	if len(projectsList) == 0 || len(details) == 0 {
+		return
+	}
+
+	imageRefsByProjectID := make(map[string][]string, len(projectsList))
+	allImageRefs := make([]string, 0)
+
+	for _, proj := range projectsList {
+		refs, err := s.getProjectImageRefsFromComposeInternal(ctx, proj)
+		if err != nil {
+			slog.WarnContext(ctx, "failed to resolve project image refs for update summary", "projectID", proj.ID, "projectName", proj.Name, "error", err)
+			continue
+		}
+
+		imageRefsByProjectID[proj.ID] = refs
+		allImageRefs = append(allImageRefs, refs...)
+	}
+
+	var updateInfoByRef map[string]*imagetypes.UpdateInfo
+	if len(allImageRefs) > 0 && s.imageService != nil {
+		lookupResult, err := s.imageService.GetUpdateInfoByImageRefs(ctx, allImageRefs)
+		if err != nil {
+			slog.WarnContext(ctx, "failed to fetch project list update info", "error", err)
+		} else {
+			updateInfoByRef = lookupResult
+		}
+	}
+
+	for i := range details {
+		details[i].UpdateInfo = buildProjectUpdateInfoSummaryInternal(imageRefsByProjectID[details[i].ID], updateInfoByRef)
+	}
+}
+
+func (s *ProjectService) getProjectImageRefsFromComposeInternal(ctx context.Context, proj models.Project) ([]string, error) {
+	projectsDir, err := s.getProjectsDirectoryInternal(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	pathMapper, pmErr := s.getPathMapper(ctx)
+	if pmErr != nil {
+		slog.WarnContext(ctx, "failed to create path mapper while resolving project image refs", "projectID", proj.ID, "projectName", proj.Name, "error", pmErr)
+	}
+
+	autoInjectEnv := s.settingsService.GetBoolSetting(ctx, "autoInjectEnv", false)
+	composeProject, _, loadErr := projects.LoadComposeProjectFromDir(
+		ctx,
+		proj.Path,
+		normalizeComposeProjectName(proj.Name),
+		projectsDir,
+		autoInjectEnv,
+		pathMapper,
+	)
+	if loadErr != nil {
+		return nil, fmt.Errorf("load compose project: %w", loadErr)
+	}
+
+	return buildProjectImageRefsFromComposeServicesInternal(composeProject.Services), nil
+}
+
+func buildProjectImageRefsFromComposeServicesInternal(services composetypes.Services) []string {
+	refs := make([]string, 0, len(services))
+	seen := make(map[string]struct{}, len(services))
+
+	for _, svc := range services {
+		ref := strings.TrimSpace(svc.Image)
+		if ref == "" {
+			continue
+		}
+		if _, exists := seen[ref]; exists {
+			continue
+		}
+		seen[ref] = struct{}{}
+		refs = append(refs, ref)
+	}
+
+	return refs
+}
+
+func buildProjectImageRefsFromComposeConfigsInternal(services []composetypes.ServiceConfig) []string {
+	refs := make([]string, 0, len(services))
+	seen := make(map[string]struct{}, len(services))
+
+	for _, svc := range services {
+		ref := strings.TrimSpace(svc.Image)
+		if ref == "" {
+			continue
+		}
+		if _, exists := seen[ref]; exists {
+			continue
+		}
+		seen[ref] = struct{}{}
+		refs = append(refs, ref)
+	}
+
+	return refs
+}
+
+func buildProjectImageRefsFromRuntimeServicesInternal(services []project.RuntimeService) []string {
+	refs := make([]string, 0, len(services))
+	seen := make(map[string]struct{}, len(services))
+
+	for _, svc := range services {
+		ref := strings.TrimSpace(svc.Image)
+		if ref == "" {
+			continue
+		}
+		if _, exists := seen[ref]; exists {
+			continue
+		}
+		seen[ref] = struct{}{}
+		refs = append(refs, ref)
+	}
+
+	return refs
+}
+
+func buildProjectUpdateInfoSummaryInternal(
+	imageRefs []string,
+	updateInfoByRef map[string]*imagetypes.UpdateInfo,
+) *project.UpdateInfo {
+	imageCount := len(imageRefs)
+	summary := &project.UpdateInfo{
+		Status:     "unknown",
+		HasUpdate:  false,
+		ImageCount: imageCount,
+		ImageRefs:  append([]string(nil), imageRefs...),
+	}
+
+	if imageCount == 0 {
+		return summary
+	}
+
+	var latestCheckTime *time.Time
+
+	for _, imageRef := range imageRefs {
+		info := updateInfoByRef[imageRef]
+		if info == nil {
+			continue
+		}
+
+		summary.CheckedImageCount++
+		if info.HasUpdate {
+			summary.HasUpdate = true
+			summary.ImagesWithUpdates++
+			summary.UpdatedImageRefs = append(summary.UpdatedImageRefs, imageRef)
+		}
+		if strings.TrimSpace(info.Error) != "" {
+			summary.ErrorCount++
+			if summary.ErrorMessage == nil {
+				errMsg := strings.TrimSpace(info.Error)
+				summary.ErrorMessage = &errMsg
+			}
+		}
+		if !info.CheckTime.IsZero() && (latestCheckTime == nil || info.CheckTime.After(*latestCheckTime)) {
+			checkTime := info.CheckTime
+			latestCheckTime = &checkTime
+		}
+	}
+
+	summary.LastCheckedAt = latestCheckTime
+
+	switch {
+	case summary.ImagesWithUpdates > 0:
+		summary.Status = "has_update"
+	case summary.ErrorCount > 0:
+		summary.Status = "error"
+	case summary.CheckedImageCount == imageCount:
+		summary.Status = "up_to_date"
+	default:
+		summary.Status = "unknown"
+	}
+
+	return summary
 }
 
 func (s *ProjectService) enrichWithIncludeFiles(ctx context.Context, projectPath string, resp *project.Details) {
@@ -2842,11 +3048,13 @@ func (s *ProjectService) StreamProjectLogs(ctx context.Context, projectID string
 func (s *ProjectService) ListProjects(ctx context.Context, params pagination.QueryParams) ([]project.Details, pagination.Response, error) {
 	query := s.db.WithContext(ctx).Model(&models.Project{})
 	statusFilter := ""
+	updatesFilter := ""
 	if params.Filters != nil {
 		statusFilter = strings.TrimSpace(params.Filters["status"])
+		updatesFilter = strings.TrimSpace(params.Filters["updates"])
 	}
-	if statusFilter != "" {
-		return s.listProjectsByStatus(ctx, params, query)
+	if statusFilter != "" || updatesFilter != "" {
+		return s.listProjectsWithDerivedFilters(ctx, params, query)
 	}
 
 	if term := strings.TrimSpace(params.Search); term != "" {
@@ -2870,6 +3078,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 
 	// Fetch live status concurrently for all projects
 	result := s.fetchProjectStatusConcurrently(ctx, projectsArray)
+	s.enrichProjectsWithUpdateInfoInternal(ctx, projectsArray, result)
 
 	slog.DebugContext(ctx, "Completed ListProjects request",
 		"result_count", len(result))
@@ -2877,7 +3086,7 @@ func (s *ProjectService) ListProjects(ctx context.Context, params pagination.Que
 	return result, paginationResp, nil
 }
 
-func (s *ProjectService) listProjectsByStatus(
+func (s *ProjectService) listProjectsWithDerivedFilters(
 	ctx context.Context,
 	params pagination.QueryParams,
 	query *gorm.DB,
@@ -2895,9 +3104,10 @@ func (s *ProjectService) listProjectsByStatus(
 	}
 
 	items := s.fetchProjectStatusConcurrently(ctx, projectsArray)
+	s.enrichProjectsWithUpdateInfoInternal(ctx, projectsArray, items)
 
 	limit := params.Limit
-	if limit <= 0 {
+	if limit == 0 {
 		limit = 20
 	} else if limit > 100 {
 		limit = 100
@@ -2962,12 +3172,8 @@ func (s *ProjectService) listProjectsByStatus(
 			},
 		},
 		FilterAccessors: []pagination.FilterAccessor[project.Details]{
-			{
-				Key: "status",
-				Fn: func(p project.Details, filterValue string) bool {
-					return strings.EqualFold(strings.TrimSpace(p.Status), strings.TrimSpace(filterValue))
-				},
-			},
+			s.buildProjectStatusFilterAccessorInternal(),
+			s.buildProjectUpdatesFilterAccessorInternal(),
 		},
 	}
 
@@ -2975,6 +3181,53 @@ func (s *ProjectService) listProjectsByStatus(
 	paginationResp := pagination.BuildResponseFromFilterResult(result, params)
 
 	return result.Items, paginationResp, nil
+}
+
+func (s *ProjectService) buildProjectStatusFilterAccessorInternal() pagination.FilterAccessor[project.Details] {
+	return pagination.FilterAccessor[project.Details]{
+		Key: "status",
+		Fn: func(p project.Details, filterValue string) bool {
+			return strings.EqualFold(strings.TrimSpace(p.Status), strings.TrimSpace(filterValue))
+		},
+	}
+}
+
+func (s *ProjectService) buildProjectUpdatesFilterAccessorInternal() pagination.FilterAccessor[project.Details] {
+	return pagination.FilterAccessor[project.Details]{
+		Key: "updates",
+		Fn: func(p project.Details, filterValue string) bool {
+			return strings.EqualFold(strings.TrimSpace(getProjectUpdateStatusInternal(p.UpdateInfo)), strings.TrimSpace(filterValue))
+		},
+	}
+}
+
+func getProjectUpdateStatusInternal(updateInfo *project.UpdateInfo) string {
+	if updateInfo == nil || strings.TrimSpace(updateInfo.Status) == "" {
+		return "unknown"
+	}
+
+	return updateInfo.Status
+}
+
+func (s *ProjectService) countProjectsByUpdateStatusInternal(ctx context.Context, status string) (int, error) {
+	if strings.TrimSpace(status) == "" {
+		return 0, nil
+	}
+
+	items, _, err := s.ListProjects(ctx, pagination.QueryParams{
+		Filters: map[string]string{
+			"updates": status,
+		},
+		PaginationParams: pagination.PaginationParams{
+			Start: 0,
+			Limit: -1,
+		},
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	return len(items), nil
 }
 
 // fetchProjectStatusConcurrently fetches live Docker status for multiple projects in parallel
